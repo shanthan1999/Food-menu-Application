@@ -1,16 +1,32 @@
-# React + Vite
+# Spice Garden - Restaurant Order Management App
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A full-stack restaurant app built with React and Node.js (Express). It supports four roles working on the same orders.
 
-Currently, two official plugins are available:
+## Features
+- Waiter: browse the menu by section (Starters, Breads, Curries, Biryani, Desserts, Drinks), filter veg / non-veg, pick a table and place an order
+- Chef: see incoming orders, mark them as cooking or ready
+- Accountant: see the itemised bill for every order
+- Owner: see the bill for each table and total sales
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tech stack
+- Frontend: React (Vite)
+- Backend: Node.js, Express
+- Data: in-memory (resets when the server restarts)
 
-## React Compiler
+## How to run
+Backend:
+cd backend
+npm install
+node server.js
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Frontend:
+cd frontend
+npm install
+npm run dev
 
-## Expanding the ESLint configuration
+Set the API address at the top of frontend/src/App.jsx to your backend URL.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Possible next steps
+- Database (MongoDB or PostgreSQL) instead of in-memory data
+- Login for each role
+- Mark a table's bill as paid
