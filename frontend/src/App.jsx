@@ -1,0 +1,177 @@
+import { useState, useEffect } from "react";
+
+const API = "https://didactic-doodle-69wj7x75rqw7hq7j-5000.app.github.dev";
+const json = { "Content-Type": "application/json" };
+const sections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
+
+const css = `
+  body { background: #fff8f0; }
+  .app { max-width: 1000px; margin: 0 auto; padding: 16px; text-align: left; font-family: system-ui, sans-serif; color: #222; }
+  .top { background: #b5371c; color: white; padding: 14px 20px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .top h1 { margin: 0; font-size: 26px; }
+  .tabs button { margin-left: 8px; padding: 8px 14px; border: none; border-radius: 20px; cursor: pointer; background: #f3c9bd; color: #5a1a0c; text-transform: capitalize; }
+  .tabs button.on { background: white; font-weight: bold; }
+  .layout { display: flex; gap: 16px; margin-top: 16px; flex-wrap: wrap; }
+  .menu { flex: 2; min-width: 300px; }
+  .cart { flex: 1; min-width: 240px; background: white; border-radius: 12px; padding: 14px; height: fit-content; box-shadow: 0 2px 8px #0001; }
+  .filters button { margin-right: 8px; padding: 6px 14px; border-radius: 16px; border: 1px solid #b5371c; background: white; cursor: pointer; }
+  .filters button.on { background: #b5371c; color: white; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .card { background: white; border-radius: 10px; padding: 12px; box-shadow: 0 2px 6px #0001; }
+  .qty button { width: 28px; height: 28px; border-radius: 50%; border: none; background: #b5371c; color: white; cursor: pointer; }
+  .place { width: 100%; padding: 10px; margin-top: 10px; border: none; border-radius: 8px; background: #2e7d32; color: white; font-size: 16px; cursor: pointer; }
+  .order { background: white; border-radius: 10px; padding: 12px; margin: 10px 0; box-shadow: 0 2px 6px #0001; border-left: 6px solid gray; }
+  .order.placed { border-color: #e53935; }
+  .order.cooking { border-color: #fb8c00; }
+  .order.ready { border-color: #2e7d32; }
+  .badge { float: right; padding: 2px 10px; border-radius: 10px; background: #eee; text-transform: capitalize; }
+  .act button { margin-right: 8px; padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; background: #333; color: white; }
+  .big { font-size: 22px; font-weight: bold; }
+`;
+
+export default function App() {
+  const [role, setRole] = useState("waiter");
+  const [menu, setMenu] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [bills, setBills] = useState({});
+  const [filter, setFilter] = useState("all");
+  const [table, setTable] = useState(1);
+  const [cart, setCart] = useState({});
+
+  const load = async () => {
+    setMenu(await (await fetch(API + "/menu")).json());
+    setOrders(await (await fetch(API + "/orders")).json());
+    setBills(await (await fetch(API + "/bills")).json());
+  };
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, []);
+
+  const change = (id, d) => setCart({ ...cart, [id]: Math.max(0, (cart[id] || 0) + d) });
+
+  const cartItems = menu.filter((m) => cart[m.id] > 0);
+  const cartTotal = cartItems.reduce((s, m) => s + m.price * cart[m.id], 0);
+
+  const placeOrder = async () => {
+    const items = cartItems.map((m) => ({ id: m.id, qty: cart[m.id] }));
+    if (items.length === 0) return;
+    await fetch(API + "/orders", {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ table: Number(table), items }),
+    });
+    setCart({});
+    load();
+  };
+
+  const setStatus = async (id, status) => {
+    await fetch(API + "/orders/" + id, { method: "PATCH", headers: json, body: JSON.stringify({ status }) });
+    load();
+  };
+
+  const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
+  const dot = (c) => (c === "veg" ? "🟢" : "🔴");
+  return (
+    <div className="app">
+      <style>{css}</style>
+      <div className="top">
+        <h1>🍽️ Spice Garden</h1>
+        <div className="tabs">
+          {["waiter", "chef", "accountant", "owner"].map((r) => (
+            <button key={r} className={role === r ? "on" : ""} onClick={() => setRole(r)}>{r}</button>
+          ))}
+        </div>
+      </div>
+
+      {role === "waiter" && (
+        <div className="layout">
+          <div className="menu">
+            <div className="filters">
+              {["all", "veg", "non-veg"].map((f) => (
+                <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>{f}</button>
+              ))}
+            </div>
+            {sections.map((s) => {
+              const items = menu.filter((m) => m.type === s && (filter === "all" || m.category === filter));
+              if (items.length === 0) return null;
+              return (
+                <div key={s}>
+                  <h2>{s}</h2>
+                  <div className="grid">
+                    {items.map((m) => (
+                      <div className="card" key={m.id}>
+                        <div>{dot(m.category)} <b>{m.name}</b></div>
+                        <div>Rs {m.price}</div>
+                        <div className="qty">
+                          <button onClick={() => change(m.id, -1)}>-</button> {cart[m.id] || 0}{" "}
+                          <button onClick={() => change(m.id, 1)}>+</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="cart">
+            <h2 style={{ marginTop: 0 }}>Current order</h2>
+            Table no: <input type="number" value={table} onChange={(e) => setTable(e.target.value)} style={{ width: 60 }} />
+            {cartItems.length === 0 && <p>No items yet</p>}
+            {cartItems.map((m) => (
+              <div key={m.id}>{cart[m.id]} x {m.name} = Rs {cart[m.id] * m.price}</div>
+            ))}
+            <p className="big">Total: Rs {cartTotal}</p>
+            <button className="place" onClick={placeOrder}>Place order</button>
+          </div>
+        </div>
+      )}
+
+      {role === "chef" && (
+        <div>
+          <h2>Kitchen orders</h2>
+          {orders.filter((o) => o.status !== "ready").length === 0 && <p>No pending orders</p>}
+          {orders.filter((o) => o.status !== "ready").map((o) => (
+            <div key={o.id} className={"order " + o.status}>
+              <span className="badge">{o.status}</span>
+              <b>Table {o.table}</b> (order {o.id})
+              {o.items.map((i, k) => <div key={k}>{i.qty} x {i.name}</div>)}
+              <div className="act" style={{ marginTop: 8 }}>
+                <button onClick={() => setStatus(o.id, "cooking")}>Start cooking</button>
+                <button onClick={() => setStatus(o.id, "ready")}>Mark ready</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {role === "accountant" && (
+        <div>
+          <h2>Customer bills</h2>
+          {orders.map((o) => (
+            <div key={o.id} className={"order " + o.status}>
+              <span className="badge">{o.status}</span>
+              <b>Table {o.table}</b> (order {o.id})
+              {o.items.map((i, k) => <div key={k}>{i.qty} x {i.name} = Rs {i.qty * i.price}</div>)}
+              <b>Total: Rs {o.total}</b>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {role === "owner" && (
+        <div>
+          <h2>Bill per table</h2>
+          <div className="grid">
+            {Object.entries(bills).map(([t, amount]) => (
+              <div className="card" key={t}><b>Table {t}</b><div className="big">Rs {amount}</div></div>
+            ))}
+          </div>
+          <h2>Total sales: Rs {grandTotal}</h2>
+        </div>
+      )}
+    </div>
+  );
+}
