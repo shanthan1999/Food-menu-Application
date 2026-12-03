@@ -5,6 +5,11 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+const { DatabaseSync } = require("node:sqlite");
+const db = new DatabaseSync("restaurant.db");
+
+db.exec("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT, items TEXT, total INTEGER, status TEXT)");
+
 // Menu with a category: "veg" or "non-veg"
 const menu = [
   { id: 1, name: "Paneer Tikka", type: "Starters", category: "veg", price: 200 },
@@ -29,9 +34,6 @@ const menu = [
   { id: 20, name: "Fresh Lime Soda", type: "Drinks", category: "veg", price: 70 },
 ];
 
-// Orders are kept in memory for now
-let orders = [];
-let nextOrderId = 1;
 
 app.get("/menu", (req, res) => {
   const { category } = req.query;
@@ -51,29 +53,28 @@ app.post("/orders", (req, res) => {
     total += dish.price * it.qty;
     return { name: dish.name, qty: it.qty, price: dish.price };
   });
-  const order = { id: nextOrderId++, table, items: lines, total, status: "placed" };
-  orders.push(order);
-  res.json(order);
+  const result = db.prepare("INSERT INTO orders (tbl, items, total, status) VALUES (?, ?, ?, ?)").run(String(table), JSON.stringify(lines), total, "placed");
+res.json({ id: Number(result.lastInsertRowid), table, items: lines, total, status: "placed" });
 });
 
 // Chef, accountant and owner see orders
 app.get("/orders", (req, res) => {
-  res.json(orders);
+  const rows = db.prepare("SELECT * FROM orders").all();
+res.json(rows.map((r) => ({ id: r.id, table: r.tbl, items: JSON.parse(r.items), total: r.total, status: r.status })));
 });
 
 // Chef updates status: placed -> cooking -> ready
 app.patch("/orders/:id", (req, res) => {
-  const order = orders.find((o) => o.id === Number(req.params.id));
-  if (!order) return res.status(404).json({ error: "Order not found" });
-  order.status = req.body.status;
-  res.json(order);
+  const id = Number(req.params.id);
+const result = db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(req.body.status, id);
+if (result.changes === 0) return res.status(404).json({ error: "Order not found" });
+res.json({ id, status: req.body.status });
 });
 
 // Owner sees the bill for each table
 app.get("/bills", (req, res) => {
   const bills = {};
-  orders.forEach((o) => {
-    bills[o.table] = (bills[o.table] || 0) + o.total;
-  });
+  const rows = db.prepare("SELECT tbl, SUM(total) AS t FROM orders GROUP BY tbl").all();
+rows.forEach((r) => { bills[r.tbl] = r.t; });
   res.json(bills);
 });
