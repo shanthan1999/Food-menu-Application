@@ -58,6 +58,7 @@ export default function App() {
   const placeOrder = async () => {
     const items = cartItems.map((m) => ({ id: m.id, qty: cart[m.id] }));
     if (items.length === 0) return;
+    if (!Number.isInteger(Number(table)) || Number(table) < 1) { alert("Enter a valid table number (1 or more)"); return; }
     await fetch(API + "/orders", {
       method: "POST",
       headers: json,

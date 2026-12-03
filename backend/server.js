@@ -47,6 +47,7 @@ app.listen(5000, () => console.log("Server running on port 5000"));
 // Waiter places an order: { table: 3, items: [{ id: 1, qty: 2 }] }
 app.post("/orders", (req, res) => {
   const { table, items } = req.body;
+  if (!Number.isInteger(Number(table)) || Number(table) < 1) return res.status(400).json({ error: "Invalid table number" });
   let total = 0;
   const lines = items.map((it) => {
     const dish = menu.find((m) => m.id === it.id);
