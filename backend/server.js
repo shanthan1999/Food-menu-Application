@@ -10,6 +10,24 @@ const db = new DatabaseSync("restaurant.db");
 
 db.exec("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT, items TEXT, total INTEGER, status TEXT)");
 
+const users = {
+  waiter: { password: "waiter123", role: "waiter" },
+  chef: { password: "chef123", role: "chef" },
+  accountant: { password: "acc123", role: "accountant" },
+  owner: { password: "owner123", role: "owner" },
+};
+const sessions = {};
+
+function allow(...roles) {
+  return (req, res, next) => {
+    const token = (req.headers.authorization || "").replace("Bearer ", "");
+    const role = sessions[token];
+    if (!role) return res.status(401).json({ error: "Please log in" });
+    if (!roles.includes(role)) return res.status(403).json({ error: "Not allowed for your role" });
+    next();
+  };
+}
+
 // Menu with a category: "veg" or "non-veg"
 const menu = [
   { id: 1, name: "Paneer Tikka", type: "Starters", category: "veg", price: 200 },
@@ -35,7 +53,7 @@ const menu = [
 ];
 
 
-app.get("/menu", (req, res) => {
+app.get("/menu", allow("waiter"), (req, res) => {
   const { category } = req.query;
   if (category) {
     return res.json(menu.filter((item) => item.category === category));
@@ -45,7 +63,7 @@ app.get("/menu", (req, res) => {
 
 app.listen(5000, () => console.log("Server running on port 5000"));
 // Waiter places an order: { table: 3, items: [{ id: 1, qty: 2 }] }
-app.post("/orders", (req, res) => {
+app.post("/orders", allow("waiter"), (req, res) => {
   const { table, items } = req.body;
   if (!Number.isInteger(Number(table)) || Number(table) < 1) return res.status(400).json({ error: "Invalid table number" });
   let total = 0;
@@ -59,13 +77,13 @@ res.json({ id: Number(result.lastInsertRowid), table, items: lines, total, statu
 });
 
 // Chef, accountant and owner see orders
-app.get("/orders", (req, res) => {
+app.get("/orders", allow("chef", "owner"), (req, res) => {
   const rows = db.prepare("SELECT * FROM orders").all();
 res.json(rows.map((r) => ({ id: r.id, table: r.tbl, items: JSON.parse(r.items), total: r.total, status: r.status })));
 });
 
 // Chef updates status: placed -> cooking -> ready
-app.patch("/orders/:id", (req, res) => {
+app.patch("/orders/:id", allow("chef"), (req, res) => {
   const id = Number(req.params.id);
 const result = db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(req.body.status, id);
 if (result.changes === 0) return res.status(404).json({ error: "Order not found" });
@@ -73,9 +91,27 @@ res.json({ id, status: req.body.status });
 });
 
 // Owner sees the bill for each table
-app.get("/bills", (req, res) => {
+app.get("/bills", allow("owner"), (req, res) => {
   const bills = {};
   const rows = db.prepare("SELECT tbl, SUM(total) AS t FROM orders GROUP BY tbl").all();
 rows.forEach((r) => { bills[r.tbl] = r.t; });
   res.json(bills);
+});
+
+app.post("/login", (req, res) => {
+  const { username, password } = req.body;
+  const user = users[username];
+  if (!user || user.password !== password) {
+    return res.status(401).json({ error: "Wrong username or password" });
+  }
+  const token = crypto.randomUUID();
+  sessions[token] = user.role;
+  res.json({ token, role: user.role });
+});
+
+app.get("/bills/:table", allow("accountant", "owner"), (req, res) => {
+  const rows = db.prepare("SELECT * FROM orders WHERE tbl = ?").all(req.params.table);
+  const orders = rows.map((r) => ({ id: r.id, table: r.tbl, items: JSON.parse(r.items), total: r.total, status: r.status }));
+  const total = orders.reduce((sum, o) => sum + o.total, 0);
+  res.json({ table: req.params.table, orders, total });
 });

@@ -30,25 +30,49 @@ const css = `
 `;
 
 export default function App() {
-  const [role, setRole] = useState("waiter");
+  const [role, setRole] = useState(null);
+  const [token, setToken] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [menu, setMenu] = useState([]);
   const [orders, setOrders] = useState([]);
   const [bills, setBills] = useState({});
   const [filter, setFilter] = useState("all");
   const [table, setTable] = useState(1);
   const [cart, setCart] = useState({});
+  const [billTable, setBillTable] = useState("");
+  const [tableBill, setTableBill] = useState(null);
+const login = async () => {
+  const res = await fetch(API + "/login", { method: "POST", headers: json, body: JSON.stringify({ username, password }) });
+  const data = await res.json();
+  if (!res.ok) { setLoginError(data.error); return; }
+  setToken(data.token);
+  setRole(data.role);
+  setLoginError("");
+};
 
+const logout = () => {
+  setToken("");
+  setRole(null);
+  setOrders([]);
+  setBills({});
+};
+
+const authHeaders = { ...json, Authorization: "Bearer " + token };
   const load = async () => {
-    setMenu(await (await fetch(API + "/menu")).json());
-    setOrders(await (await fetch(API + "/orders")).json());
-    setBills(await (await fetch(API + "/bills")).json());
+    if (!token) return;
+    const get = async (path) => (await fetch(API + path, { headers: authHeaders })).json();
+    if (role === "waiter") setMenu(await get("/menu"));
+    if (role === "chef" || role === "owner") setOrders(await get("/orders"));
+    if (role === "owner") setBills(await get("/bills"));
   };
 
   useEffect(() => {
     load();
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
-  }, []);
+  }, [role, token]);
 
   const change = (id, d) => setCart({ ...cart, [id]: Math.max(0, (cart[id] || 0) + d) });
 
@@ -61,7 +85,7 @@ export default function App() {
     if (!Number.isInteger(Number(table)) || Number(table) < 1) { alert("Enter a valid table number (1 or more)"); return; }
     await fetch(API + "/orders", {
       method: "POST",
-      headers: json,
+      headers: authHeaders,
       body: JSON.stringify({ table: Number(table), items }),
     });
     setCart({});
@@ -69,21 +93,42 @@ export default function App() {
   };
 
   const setStatus = async (id, status) => {
-    await fetch(API + "/orders/" + id, { method: "PATCH", headers: json, body: JSON.stringify({ status }) });
+    await fetch(API + "/orders/" + id, { method: "PATCH", headers: authHeaders, body: JSON.stringify({ status }) });
     load();
   };
 
   const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
   const dot = (c) => (c === "veg" ? "🟢" : "🔴");
+if (!role) {
+    return (
+      <div style={{ maxWidth: 320, margin: "80px auto", textAlign: "center" }}>
+        <h1>🍽️ Spice Garden</h1>
+        <input
+          placeholder="Username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          style={{ display: "block", width: "100%", margin: "8px 0", padding: 8 }}
+        />
+        <input
+          type="password"
+          placeholder="Password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          style={{ display: "block", width: "100%", margin: "8px 0", padding: 8 }}
+        />
+        <button onClick={login} style={{ padding: "8px 24px" }}>Login</button>
+        {loginError && <p style={{ color: "red" }}>{loginError}</p>}
+      </div>
+    );
+  }
   return (
     <div className="app">
       <style>{css}</style>
       <div className="top">
         <h1>🍽️ Spice Garden</h1>
         <div className="tabs">
-          {["waiter", "chef", "accountant", "owner"].map((r) => (
-            <button key={r} className={role === r ? "on" : ""} onClick={() => setRole(r)}>{r}</button>
-          ))}
+          <span style={{ marginRight: 12 }}>Logged in as: {role}</span>
+          <button onClick={logout}>Logout</button>
         </div>
       </div>
 
@@ -148,19 +193,36 @@ export default function App() {
         </div>
       )}
 
-      {role === "accountant" && (
-        <div>
-          <h2>Customer bills</h2>
-          {orders.map((o) => (
-            <div key={o.id} className={"order " + o.status}>
-              <span className="badge">{o.status}</span>
-              <b>Table {o.table}</b> (order {o.id})
-              {o.items.map((i, k) => <div key={k}>{i.qty} x {i.name} = Rs {i.qty * i.price}</div>)}
-              <b>Total: Rs {o.total}</b>
-            </div>
-          ))}
-        </div>
-      )}
+    {role === "accountant" && (
+          <div>
+            <h2>Table bill</h2>
+            <input
+              type="number"
+              placeholder="Table number"
+              value={billTable}
+              onChange={(e) => setBillTable(e.target.value)}
+            />
+            <button
+              onClick={async () => {
+                const res = await fetch(API + "/bills/" + billTable, { headers: authHeaders });
+                setTableBill(res.ok ? await res.json() : null);
+              }}
+            >
+              Get bill
+            </button>
+            {tableBill && (
+              <div className="order">
+                <b>Table {tableBill.table}</b>
+                {tableBill.orders.map((o) => (
+                  <div key={o.id}>
+                    Order {o.id}: Rs {o.total}
+                  </div>
+                ))}
+                <b>Total: Rs {tableBill.total}</b>
+              </div>
+            )}
+          </div>
+        )}
 
       {role === "owner" && (
         <div>
