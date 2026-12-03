@@ -116,6 +116,13 @@ if (!role) {
           onChange={(e) => setPassword(e.target.value)}
           style={{ display: "block", width: "100%", margin: "8px 0", padding: 8 }}
         />
+        <div style={{ marginBottom: 12 }}>
+          {[["waiter", "waiter123"], ["chef", "chef123"], ["accountant", "acc123"], ["owner", "owner123"]].map(([u, p]) => (
+            <button key={u} onClick={() => { setUsername(u); setPassword(p); }} style={{ margin: 2 }}>
+              {u}
+            </button>
+          ))}
+        </div>
         <button onClick={login} style={{ padding: "8px 24px" }}>Login</button>
         {loginError && <p style={{ color: "red" }}>{loginError}</p>}
       </div>
@@ -226,6 +233,17 @@ if (!role) {
 
       {role === "owner" && (
         <div>
+          <h2>All orders</h2>
+            {orders.map((o) => (
+              <div key={o.id} className={"order " + o.status}>
+                <span className="badge">{o.status}</span>
+                <b>Table {o.table}</b> (order {o.id})
+                {o.items.map((i, k) => (
+                  <div key={k}>{i.qty} x {i.name}</div>
+                ))}
+                <b>Total: Rs {o.total}</b>
+              </div>
+            ))}
           <h2>Bill per table</h2>
           <div className="grid">
             {Object.entries(bills).map(([t, amount]) => (
