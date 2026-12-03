@@ -11,7 +11,7 @@ A full-stack restaurant app built with React and Node.js (Express). It supports 
 ## Tech stack
 - Frontend: React (Vite)
 - Backend: Node.js, Express
-- Data: in-memory (resets when the server restarts)
+- Database: SQLite (restaurant.db is created automatically when the   backend starts, so data stays after a restart)
 
 ## How to run
 Backend:
@@ -27,6 +27,6 @@ npm run dev
 Set the API address at the top of frontend/src/App.jsx to your backend URL.
 
 ## Possible next steps
-- Database (MongoDB or PostgreSQL) instead of in-memory data
+- Move menu items into the database too
 - Login for each role
 - Mark a table's bill as paid
