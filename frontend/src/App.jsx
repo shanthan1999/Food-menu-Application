@@ -99,6 +99,7 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
 
   const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
   const dot = (c) => (c === "veg" ? "🟢" : "🔴");
+  const fmt = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 if (!role) {
     return (
       <div style={{ maxWidth: 320, margin: "80px auto", textAlign: "center" }}>
@@ -189,7 +190,7 @@ if (!role) {
           {orders.filter((o) => o.status !== "ready").map((o) => (
             <div key={o.id} className={"order " + o.status}>
               <span className="badge">{o.status}</span>
-              <b>Table {o.table}</b> (order {o.id})
+              <b>Table {o.table}</b> · Order {o.orderNo} · {fmt(o.createdAt)}
               {o.items.map((i, k) => <div key={k}>{i.qty} x {i.name}</div>)}
               <div className="act" style={{ marginTop: 8 }}>
                 <button onClick={() => setStatus(o.id, "cooking")}>Start cooking</button>
@@ -222,7 +223,7 @@ if (!role) {
                 <b>Table {tableBill.table}</b>
                 {tableBill.orders.map((o) => (
                   <div key={o.id}>
-                    Order {o.id}: Rs {o.total}
+                    Order {o.orderNo} ({fmt(o.createdAt)}): Rs {o.total}
                   </div>
                 ))}
                 <b>Total: Rs {tableBill.total}</b>
@@ -237,7 +238,7 @@ if (!role) {
             {orders.map((o) => (
               <div key={o.id} className={"order " + o.status}>
                 <span className="badge">{o.status}</span>
-                <b>Table {o.table}</b> (order {o.id})
+                <b>Table {o.table}</b> · Order {o.orderNo} · {fmt(o.createdAt)}
                 {o.items.map((i, k) => (
                   <div key={k}>{i.qty} x {i.name}</div>
                 ))}
