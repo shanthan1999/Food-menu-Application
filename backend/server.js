@@ -29,7 +29,7 @@ function allow(...roles) {
 }
 
 // Menu with a category: "veg" or "non-veg"
-const menu = [
+const seedMenu = [
   { id: 1, name: "Paneer Tikka", type: "Starters", category: "veg", price: 200 },
   { id: 2, name: "Gobi Manchurian", type: "Starters", category: "veg", price: 160 },
   { id: 3, name: "Chicken 65", type: "Starters", category: "non-veg", price: 220 },
@@ -52,13 +52,18 @@ const menu = [
   { id: 20, name: "Fresh Lime Soda", type: "Drinks", category: "veg", price: 70 },
 ];
 
+db.exec("CREATE TABLE IF NOT EXISTS menu (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, category TEXT, price INTEGER, hidden INTEGER DEFAULT 0)");
+if (db.prepare("SELECT COUNT(*) AS c FROM menu").get().c === 0) {
+  const ins = db.prepare("INSERT INTO menu (id, name, type, category, price) VALUES (?, ?, ?, ?, ?)");
+  seedMenu.forEach((m) => ins.run(m.id, m.name, m.type, m.category, m.price));
+}
+
 
 app.get("/menu", allow("waiter"), (req, res) => {
-  const { category } = req.query;
-  if (category) {
-    return res.json(menu.filter((item) => item.category === category));
-  }
-  res.json(menu);
+  res.json(db.prepare("SELECT * FROM menu WHERE hidden = 0 ORDER BY id").all());
+});
+app.get("/menu/all", allow("owner"), (req, res) => {
+  res.json(db.prepare("SELECT * FROM menu ORDER BY id").all());
 });
 
 app.listen(5000, () => console.log("Server running on port 5000"));
@@ -67,11 +72,13 @@ app.post("/orders", allow("waiter"), (req, res) => {
   const { table, items } = req.body;
   if (!Number.isInteger(Number(table)) || Number(table) < 1) return res.status(400).json({ error: "Invalid table number" });
   let total = 0;
-  const lines = items.map((it) => {
-    const dish = menu.find((m) => m.id === it.id);
+  const lines = [];
+  for (const it of items) {
+    const dish = db.prepare("SELECT * FROM menu WHERE id = ?").get(it.id);
+    if (!dish || dish.hidden) return res.status(400).json({ error: "Dish not available" });
     total += dish.price * it.qty;
-    return { name: dish.name, qty: it.qty, price: dish.price };
-  });
+    lines.push({ name: dish.name, qty: it.qty, price: dish.price });
+  }
   const result = db.prepare("INSERT INTO orders (tbl, items, total, status, created_at) VALUES (?, ?, ?, ?, ?)").run(String(table), JSON.stringify(lines), total, "placed", new Date().toISOString());
 res.json({ id: Number(result.lastInsertRowid), table, items: lines, total, status: "placed" });
 });
@@ -126,4 +133,29 @@ app.get("/bills/:table", allow("accountant", "owner"), (req, res) => {
 app.post("/bills/:table/pay", allow("accountant", "owner"), (req, res) => {
   const result = db.prepare("UPDATE orders SET paid = 1 WHERE tbl = ? AND paid = 0").run(req.params.table);
   res.json({ table: req.params.table, closed: result.changes });
+});
+
+const dishTypes = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
+app.post("/menu", allow("owner"), (req, res) => {
+  const { name, type, category, price } = req.body;
+  if (!name || !String(name).trim() || !(Number(price) > 0)) return res.status(400).json({ error: "Name and price required" });
+  if (!["veg", "non-veg"].includes(category) || !dishTypes.includes(type)) return res.status(400).json({ error: "Bad category or type" });
+  const r = db.prepare("INSERT INTO menu (name, type, category, price) VALUES (?, ?, ?, ?)").run(String(name).trim(), type, category, Math.round(Number(price)));
+  res.json({ id: Number(r.lastInsertRowid) });
+});
+app.patch("/menu/:id", allow("owner"), (req, res) => {
+  const id = Number(req.params.id);
+  const d = db.prepare("SELECT * FROM menu WHERE id = ?").get(id);
+  if (!d) return res.status(404).json({ error: "Dish not found" });
+  const b = req.body;
+  const name = b.name !== undefined ? String(b.name).trim() : d.name;
+  const price = b.price !== undefined ? Math.round(Number(b.price)) : d.price;
+  const hidden = b.hidden !== undefined ? (b.hidden ? 1 : 0) : d.hidden;
+  if (!name || !(price > 0)) return res.status(400).json({ error: "Invalid name or price" });
+  db.prepare("UPDATE menu SET name = ?, price = ?, hidden = ? WHERE id = ?").run(name, price, hidden, id);
+  res.json({ id });
+});
+app.delete("/menu/:id", allow("owner"), (req, res) => {
+  db.prepare("DELETE FROM menu WHERE id = ?").run(Number(req.params.id));
+  res.json({ ok: true });
 });
