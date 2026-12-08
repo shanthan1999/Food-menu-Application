@@ -36,6 +36,8 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [menu, setMenu] = useState([]);
+  const [allMenu, setAllMenu] = useState([]);
+  const [dish, setDish] = useState({ name: "", type: "Starters", category: "veg", price: "" });
   const [orders, setOrders] = useState([]);
   const [bills, setBills] = useState({});
   const [filter, setFilter] = useState("all");
@@ -67,6 +69,7 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
     if (role === "waiter") setMenu(await get("/menu"));
     if (role === "chef" || role === "owner") setOrders(await get("/orders"));
     if (role === "owner") setBills(await get("/bills"));
+    if (role === "owner") setAllMenu(await get("/menu/all"));
   };
 
   useEffect(() => {
@@ -84,11 +87,12 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
     const items = cartItems.map((m) => ({ id: m.id, qty: cart[m.id] }));
     if (items.length === 0) return;
     if (!Number.isInteger(Number(table)) || Number(table) < 1) { alert("Enter a valid table number (1 or more)"); return; }
-    await fetch(API + "/orders", {
+    const res = await fetch(API + "/orders", {
       method: "POST",
       headers: authHeaders,
       body: JSON.stringify({ table: Number(table), items }),
     });
+    if (!res.ok) { alert("A dish in this order is no longer available. Remove it and try again."); return; }
     setCarts({ ...carts, [table]: {} });
     load();
   };
@@ -97,6 +101,27 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
     await fetch(API + "/orders/" + id, { method: "PATCH", headers: authHeaders, body: JSON.stringify({ status }) });
     load();
   };
+
+  const menuCall = async (path, method, body) => {
+  await fetch(API + path, { method, headers: authHeaders, body: body ? JSON.stringify(body) : undefined });
+  load();
+};
+const addDish = async () => {
+  if (!dish.name.trim() || !(Number(dish.price) > 0)) { alert("Enter a dish name and a price above 0"); return; }
+  await menuCall("/menu", "POST", ["Desserts", "Drinks"].includes(dish.type) ? { ...dish, category: "veg" } : dish);
+  setDish({ ...dish, name: "", price: "" });
+};
+const editDish = (m) => {
+  const name = prompt("Dish name", m.name);
+  if (name === null) return;
+  const price = prompt("Price (Rs)", m.price);
+  if (price === null) return;
+  if (!name.trim() || !(Number(price) > 0)) { alert("Invalid name or price"); return; }
+  menuCall("/menu/" + m.id, "PATCH", { name, price: Number(price) });
+};
+const removeDish = (m) => {
+  if (confirm("Remove " + m.name + " for good? (Use Sold out to hide it for today.)")) menuCall("/menu/" + m.id, "DELETE");
+};
 
   const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
   const dot = (c) => (c === "veg" ? "🟢" : "🔴");
@@ -265,6 +290,32 @@ if (!role) {
             ))}
           </div>
           <h2>Total sales: Rs {grandTotal}</h2>
+          <h2>Manage menu</h2>
+<div className="order">
+  <b>Add a dish</b><br />
+  <input placeholder="Dish name" value={dish.name} onChange={(e) => setDish({ ...dish, name: e.target.value })} />{" "}
+  <select value={dish.type} onChange={(e) => setDish({ ...dish, type: e.target.value })}>
+    {sections.map((s) => <option key={s}>{s}</option>)}
+  </select>{" "}
+  {["Desserts", "Drinks"].includes(dish.type) ? null : (
+    <select value={dish.category} onChange={(e) => setDish({ ...dish, category: e.target.value })}>
+      <option>veg</option>
+      <option>non-veg</option>
+    </select>
+  )}{" "}
+  <input type="number" placeholder="Price" value={dish.price} onChange={(e) => setDish({ ...dish, price: e.target.value })} style={{ width: 80 }} />{" "}
+  <button onClick={addDish}>Add dish</button>
+</div>
+{allMenu.map((m) => (
+  <div key={m.id} className="order">
+    {dot(m.category)} <b>{m.name}</b> ({m.type}) · Rs {m.price}{m.hidden ? " · SOLD OUT (hidden)" : ""}
+    <div className="act" style={{ marginTop: 8 }}>
+      <button onClick={() => editDish(m)}>Edit</button>
+      <button onClick={() => menuCall("/menu/" + m.id, "PATCH", { hidden: !m.hidden })}>{m.hidden ? "Show again" : "Sold out"}</button>
+      <button onClick={() => removeDish(m)}>Remove</button>
+    </div>
+  </div>
+))}
         </div>
       )}
     </div>
