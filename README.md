@@ -4,9 +4,9 @@ A full-stack restaurant app built with React and Node.js (Express). It supports 
 
 ## Features
 - Login for each role (demo accounts below). Each role only sees and does what it is allowed to.
-- Waiter: browse the menu by section (Starters, Breads, Curries, Biryani, Desserts, Drinks), filter veg / non-veg, pick a table and place an order
+- Waiter: browse the menu by section (Starters, Breads, Curries, Biryani, Desserts, Drinks), filter veg / non-veg, pick a table and place an order , - Each table keeps its own list of selected items, and orders are numbered per table with the time they were placed.
 - Chef: see incoming orders, mark them as cooking or ready
-- Accountant: see the itemised bill for every order
+- Accountant: - Can mark a table's bill paid, which closes the table. Order numbering restarts for new guests,see the itemised bill for every order
 - Owner: see the bill for each table, all orders and total sales
 
 ## Demo logins (demo data only)
