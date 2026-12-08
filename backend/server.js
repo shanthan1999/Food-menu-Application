@@ -9,7 +9,7 @@ const { DatabaseSync } = require("node:sqlite");
 const db = new DatabaseSync("restaurant.db");
 
 db.exec("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT, items TEXT, total INTEGER, status TEXT)");
-try { db.exec("ALTER TABLE orders ADD COLUMN created_at TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE orders ADD COLUMN paid INTEGER DEFAULT 0"); } catch (e) {}
 const users = {
   waiter: { password: "waiter123", role: "waiter" },
   chef: { password: "chef123", role: "chef" },
@@ -85,7 +85,7 @@ function withNumbers(rows) {
   });
 }
 app.get("/orders", allow("chef", "owner"), (req, res) => {
-  const rows = db.prepare("SELECT * FROM orders ORDER BY id ASC").all();
+  const rows = db.prepare("SELECT * FROM orders WHERE paid = 0 ORDER BY id ASC").all();
 res.json(withNumbers(rows));
 });
 
@@ -117,8 +117,13 @@ app.post("/login", (req, res) => {
 });
 
 app.get("/bills/:table", allow("accountant", "owner"), (req, res) => {
-  const rows = db.prepare("SELECT * FROM orders WHERE tbl = ? ORDER BY id ASC").all(req.params.table);
+  const rows = db.prepare("SELECT * FROM orders WHERE tbl = ? AND paid = 0 ORDER BY id ASC").all(req.params.table);
   const orders = withNumbers(rows);
   const total = orders.reduce((sum, o) => sum + o.total, 0);
   res.json({ table: req.params.table, orders, total });
+});
+
+app.post("/bills/:table/pay", allow("accountant", "owner"), (req, res) => {
+  const result = db.prepare("UPDATE orders SET paid = 1 WHERE tbl = ? AND paid = 0").run(req.params.table);
+  res.json({ table: req.params.table, closed: result.changes });
 });

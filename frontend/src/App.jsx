@@ -228,6 +228,18 @@ if (!role) {
                   </div>
                 ))}
                 <b>Total: Rs {tableBill.total}</b>
+                {tableBill.orders.length > 0 && (
+  <div>
+    <button
+      onClick={async () => {
+        await fetch(API + "/bills/" + tableBill.table + "/pay", { method: "POST", headers: authHeaders });
+        setTableBill(null);
+      }}
+    >
+      Mark bill paid
+    </button>
+  </div>
+)}
               </div>
             )}
           </div>
@@ -235,7 +247,7 @@ if (!role) {
 
       {role === "owner" && (
         <div>
-          <h2>All orders</h2>
+          <h2>Open orders</h2>
             {orders.map((o) => (
               <div key={o.id} className={"order " + o.status}>
                 <span className="badge">{o.status}</span>
@@ -246,7 +258,7 @@ if (!role) {
                 <b>Total: Rs {o.total}</b>
               </div>
             ))}
-          <h2>Bill per table</h2>
+          <h2>Sales per table</h2>
           <div className="grid">
             {Object.entries(bills).map(([t, amount]) => (
               <div className="card" key={t}><b>Table {t}</b><div className="big">Rs {amount}</div></div>
