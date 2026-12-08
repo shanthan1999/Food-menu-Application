@@ -40,7 +40,8 @@ export default function App() {
   const [bills, setBills] = useState({});
   const [filter, setFilter] = useState("all");
   const [table, setTable] = useState(1);
-  const [cart, setCart] = useState({});
+  const [carts, setCarts] = useState({});
+  const cart = carts[table] || {};
   const [billTable, setBillTable] = useState("");
   const [tableBill, setTableBill] = useState(null);
 const login = async () => {
@@ -74,7 +75,7 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
     return () => clearInterval(t);
   }, [role, token]);
 
-  const change = (id, d) => setCart({ ...cart, [id]: Math.max(0, (cart[id] || 0) + d) });
+  const change = (id, d) => setCarts({ ...carts, [table]: { ...cart, [id]: Math.max(0, (cart[id] || 0) + d) } });
 
   const cartItems = menu.filter((m) => cart[m.id] > 0);
   const cartTotal = cartItems.reduce((s, m) => s + m.price * cart[m.id], 0);
@@ -88,7 +89,7 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
       headers: authHeaders,
       body: JSON.stringify({ table: Number(table), items }),
     });
-    setCart({});
+    setCarts({ ...carts, [table]: {} });
     load();
   };
 
