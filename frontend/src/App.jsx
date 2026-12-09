@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 
 const API = "https://didactic-doodle-69wj7x75rqw7hq7j-5000.app.github.dev";
 const json = { "Content-Type": "application/json" };
+const RESTAURANT_PHONE = "9000000000";
 const sections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
@@ -30,6 +31,187 @@ const css = `
   .big { font-size: 22px; font-weight: bold; }
 `;
 
+function OwnerTables({ token }) {
+  const [tables, setTables] = useState([]);
+  const [number, setNumber] = useState("");
+  const [seats, setSeats] = useState("");
+  const [error, setError] = useState("");
+  const headers = { ...json, Authorization: "Bearer " + token };
+  const load = async () => {
+    const res = await fetch(API + "/tables", { headers });
+    if (res.ok) setTables(await res.json());
+  };
+  useEffect(() => {
+    load();
+  }, [token]);
+  const add = async () => {
+    const res = await fetch(API + "/tables", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ number: Number(number), seats: Number(seats) }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setError(data.error); return; }
+    setError("");
+    setNumber("");
+    setSeats("");
+    load();
+  };
+  const remove = async (t) => {
+    if (!confirm("Remove table " + t.number + "?")) return;
+    const res = await fetch(API + "/tables/" + t.id, { method: "DELETE", headers });
+    const data = await res.json();
+    if (!res.ok) alert(data.error);
+    load();
+  };
+  return (
+    <div>
+      <div className="order">
+        <b>Add a table</b><br />
+        <input type="number" placeholder="Table no" value={number} onChange={(e) => setNumber(e.target.value)} style={{ width: 80 }} />{" "}
+        <input type="number" placeholder="Seats (2 to 20)" value={seats} onChange={(e) => setSeats(e.target.value)} style={{ width: 120 }} />{" "}
+        <button onClick={add}>Add table</button>
+        {error && <p style={{ color: "red" }}>{error}</p>}
+      </div>
+      {tables.map((t) => (
+        <div key={t.id} className="order">
+          <b>Table {t.number}</b> · {t.seats} seats
+          <div className="act" style={{ marginTop: 8 }}>
+            <button onClick={() => remove(t)}>Remove</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OwnerReservations({ token }) {
+  const [rows, setRows] = useState([]);
+  const [date, setDate] = useState(todayIST());
+  const headers = { ...json, Authorization: "Bearer " + token };
+  const load = async () => {
+    const res = await fetch(API + "/reservations?date=" + date, { headers });
+    if (res.ok) setRows(await res.json());
+  };
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, [token, date]);
+  const act = async (id, action) => {
+    const res = await fetch(API + "/reservations/" + id, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ action }),
+    });
+    if (!res.ok) alert((await res.json()).error);
+    load();
+  };
+  const colour = { booked: "#fb8c00", overdue: "#e53935", arrived: "#2e7d32", cancelled: "#999999" };
+  return (
+    <div>
+      <div className="order">
+        Date: <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />{" "}
+        <button onClick={() => setDate(todayIST())}>Today</button>
+      </div>
+      {rows.length === 0 && <p>No reservations on this date</p>}
+      {rows.map((r) => (
+        <div key={r.id} className="order" style={{ borderLeftColor: colour[r.status] }}>
+          <span className="badge">{r.status}</span>
+          <b>{r.time}</b> · {r.name} · {r.guests} guests
+          <div>Table {r.table || "-"} ({r.seats || "-"} seats) · held until {r.heldUntil} · slot ends {r.endsAt}</div>
+          <div><a href={"tel:" + r.phone}>Call {r.phone}</a></div>
+          {(r.status === "booked" || r.status === "overdue") && (
+            <div className="act" style={{ marginTop: 8 }}>
+              <button onClick={() => act(r.id, "arrived")}>Arrived</button>
+              <button onClick={() => act(r.id, "hold")}>Hold 15 more min</button>
+              <button onClick={() => { if (confirm("Cancel the booking for " + r.name + "?")) act(r.id, "cancel"); }}>Cancel</button>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BookTable({ onBack }) {
+  const [guests, setGuests] = useState(2);
+  const [info, setInfo] = useState(null);
+  const [time, setTime] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(null);
+  const loadSlots = async () => {
+    const res = await fetch(API + "/reservations/slots?guests=" + guests);
+    const data = await res.json();
+    setInfo(res.ok ? data : null);
+  };
+  useEffect(() => {
+    setTime("");
+    loadSlots();
+  }, [guests]);
+  const book = async () => {
+    setError("");
+    if (!name.trim()) { setError("Please enter your name"); return; }
+    if (!time) { setError("Please pick a time"); return; }
+    const res = await fetch(API + "/reservations", {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ name, phone, guests: Number(guests), time }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setError(data.error); loadSlots(); return; }
+    setDone(data);
+  };
+  const box = { maxWidth: 360, margin: "40px auto", padding: 12, fontFamily: "system-ui, sans-serif" };
+  const field = { display: "block", width: "100%", margin: "8px 0", padding: 8, boxSizing: "border-box" };
+  if (done) {
+    return (
+      <div style={box}>
+        <h1>Table booked</h1>
+        <p>
+          <b>{name}</b>, table {done.table} for {guests} guests on {done.date} at {done.time}.
+        </p>
+        <p>Your table is held until {done.heldUntil} and is yours until {done.endsAt}.</p>
+        <p>If you will be late, please call us on {RESTAURANT_PHONE}.</p>
+        <button onClick={onBack}>Back</button>
+      </div>
+    );
+  }
+  return (
+    <div style={box}>
+      <h1>Book a table</h1>
+      {info && !info.open && <p style={{ color: "red" }}>{info.message}</p>}
+      {info && info.open && (
+        <div>
+          <p>Booking for this evening, {info.date}. We hold your table for 15 minutes after your time. Please call us if you are late.</p>
+          Guests:{" "}
+          <select value={guests} onChange={(e) => setGuests(Number(e.target.value))}>
+            {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+          <p>Pick a time:</p>
+          {info.slots.length === 0 && <p style={{ color: "red" }}>{info.message}</p>}
+          {info.slots.map((s) => (
+            <button
+              key={s}
+              onClick={() => setTime(s)}
+              style={{ margin: 4, padding: "6px 12px", border: "1px solid #b5371c", borderRadius: 16, cursor: "pointer", background: time === s ? "#b5371c" : "white", color: time === s ? "white" : "#222" }}
+            >
+              {s}
+            </button>
+          ))}
+          <input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} style={field} />
+          <input placeholder="Phone (10 digits)" value={phone} onChange={(e) => setPhone(e.target.value)} style={field} />
+          <button onClick={book} style={{ padding: "8px 24px" }}>Book table</button>
+        </div>
+      )}
+      {error && <p style={{ color: "red" }}>{error}</p>}
+      <p><button onClick={onBack}>Back</button></p>
+    </div>
+  );
+}
+
 export default function App() {
   const [role, setRole] = useState(null);
   const [token, setToken] = useState("");
@@ -49,6 +231,7 @@ export default function App() {
   const [tableBill, setTableBill] = useState(null);
   const [salesDate, setSalesDate] = useState(todayIST());
   const [sales, setSales] = useState(null);
+  const [booking, setBooking] = useState(false);
 const login = async () => {
   const res = await fetch(API + "/login", { method: "POST", headers: json, body: JSON.stringify({ username, password }) });
   const data = await res.json();
@@ -131,7 +314,8 @@ const removeDish = (m) => {
   const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
   const dot = (c) => (c === "veg" ? "🟢" : "🔴");
   const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
-if (!role) {
+if (!role && booking) return <BookTable onBack={() => setBooking(false)} />;
+  if (!role) {
     return (
       <div style={{ maxWidth: 320, margin: "80px auto", textAlign: "center" }}>
         <h1>🍽️ Spice Garden</h1>
@@ -156,6 +340,7 @@ if (!role) {
           ))}
         </div>
         <button onClick={login} style={{ padding: "8px 24px" }}>Login</button>
+        <div style={{ marginTop: 16 }}><button onClick={() => setBooking(true)}>Book a table</button></div>
         {loginError && <p style={{ color: "red" }}>{loginError}</p>}
       </div>
     );
@@ -328,6 +513,10 @@ if (!role) {
     </div>
   )}
 </div>
+          <h2>Table reservations</h2>
+          <OwnerReservations token={token} />
+          <h2>Dining tables</h2>
+          <OwnerTables token={token} />
           <h2>Manage menu</h2>
 <div className="order">
   <b>Add a dish</b><br />

@@ -190,3 +190,118 @@ const undated = db.prepare("SELECT COALESCE(SUM(total), 0) AS t, COUNT(*) AS n F
 res.json({ date, orders: rows.length, total, dishes, tables, undated });
 });
 
+// ---------- Reservations v1 ----------
+db.exec("CREATE TABLE IF NOT EXISTS dining_tables (id INTEGER PRIMARY KEY AUTOINCREMENT, number INTEGER UNIQUE, seats INTEGER)");
+db.exec("CREATE TABLE IF NOT EXISTS reservations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, phone TEXT, guests INTEGER, table_id INTEGER, date TEXT, start_min INTEGER, status TEXT, hold_extra INTEGER DEFAULT 0, created_at TEXT)");
+
+const SLOT_MIN = 90;            // how long a table is blocked for one booking
+const HOLD_MIN = 15;            // we wait this long after the booked time, then it shows Overdue
+const EVENING_START = 18 * 60;  // first bookable time 18:00
+const LAST_START = 22 * 60 + 15; // last start so the 90 min slot ends by closing (23:45)
+const STEP = 30;                // a time every 30 minutes
+const IGNORE_WINDOW = false;    // set true ONLY while testing outside booking hours
+
+const bookingWindow = (dow) => (dow === 0 || dow === 6 ? [10 * 60, 16 * 60] : [11 * 60, 15 * 60]);
+const nowIST = () => {
+  const d = new Date(Date.now() + 330 * 60000);
+  return { date: d.toISOString().slice(0, 10), min: d.getUTCHours() * 60 + d.getUTCMinutes(), dow: d.getUTCDay() };
+};
+const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const eveningSlots = () => {
+  const s = [];
+  for (let m = EVENING_START; m <= LAST_START; m += STEP) s.push(m);
+  return s;
+};
+function windowStatus() {
+  const n = nowIST();
+  const [a, b] = bookingWindow(n.dow);
+  const open = IGNORE_WINDOW || (n.min >= a && n.min < b);
+  return { n, open, message: open ? "" : "Booking hours today are " + hhmm(a) + " to " + hhmm(b) + ". Please come back then." };
+}
+
+// Smallest table that fits the guests and is free for the whole 90 minutes
+function freeTable(date, startMin, guests) {
+  const tables = db.prepare("SELECT * FROM dining_tables WHERE seats >= ? ORDER BY seats ASC, number ASC").all(guests);
+  const busy = db.prepare("SELECT table_id FROM reservations WHERE date = ? AND status IN ('booked', 'arrived') AND start_min < ? AND start_min + ? > ?").all(date, startMin + SLOT_MIN, SLOT_MIN, startMin);
+  const busyIds = busy.map((b) => b.table_id);
+  return tables.find((t) => !busyIds.includes(t.id));
+}
+
+app.get("/tables", allow("owner"), (req, res) => {
+  res.json(db.prepare("SELECT * FROM dining_tables ORDER BY number").all());
+});
+app.post("/tables", allow("owner"), (req, res) => {
+  const number = Number(req.body.number);
+  const seats = Number(req.body.seats);
+  if (!Number.isInteger(number) || number < 1) return res.status(400).json({ error: "Table number must be 1 or more" });
+  if (!Number.isInteger(seats) || seats < 2 || seats > 20) return res.status(400).json({ error: "Seats must be 2 to 20" });
+  if (db.prepare("SELECT id FROM dining_tables WHERE number = ?").get(number)) return res.status(400).json({ error: "Table number already exists" });
+  const r = db.prepare("INSERT INTO dining_tables (number, seats) VALUES (?, ?)").run(number, seats);
+  res.json({ id: Number(r.lastInsertRowid), number, seats });
+});
+app.delete("/tables/:id", allow("owner"), (req, res) => {
+  const id = Number(req.params.id);
+  const active = db.prepare("SELECT COUNT(*) AS c FROM reservations WHERE table_id = ? AND status IN ('booked', 'arrived') AND date >= ?").get(id, nowIST().date).c;
+  if (active > 0) return res.status(400).json({ error: "This table has active reservations. Cancel them first." });
+  db.prepare("DELETE FROM dining_tables WHERE id = ?").run(id);
+  res.json({ ok: true });
+});
+
+app.get("/reservations/slots", (req, res) => {
+  const guests = Number(req.query.guests);
+  if (!Number.isInteger(guests) || guests < 1 || guests > 20) return res.status(400).json({ error: "Guests must be 1 to 20" });
+  const w = windowStatus();
+  if (!w.open) return res.json({ open: false, message: w.message, date: w.n.date, slots: [] });
+  const slots = eveningSlots().filter((m) => freeTable(w.n.date, m, guests)).map(hhmm);
+  res.json({ open: true, date: w.n.date, slots, message: slots.length ? "" : "No table for " + guests + " is free this evening. Please call us." });
+});
+
+app.post("/reservations", (req, res) => {
+  const name = String(req.body.name || "").trim();
+  const phone = String(req.body.phone || "").replace(/\s+/g, "");
+  const guests = Number(req.body.guests);
+  const [h, m] = String(req.body.time || "").split(":").map(Number);
+  const start = h * 60 + m;
+  if (!name) return res.status(400).json({ error: "Please enter your name" });
+  if (!/^\d{10}$/.test(phone)) return res.status(400).json({ error: "Please enter a 10 digit phone number" });
+  if (!Number.isInteger(guests) || guests < 1 || guests > 20) return res.status(400).json({ error: "Guests must be 1 to 20" });
+  if (!eveningSlots().includes(start)) return res.status(400).json({ error: "Please pick a time from the list" });
+  const w = windowStatus();
+  if (!w.open) return res.status(400).json({ error: w.message });
+  const date = w.n.date;
+  if (db.prepare("SELECT id FROM reservations WHERE date = ? AND phone = ? AND status IN ('booked', 'arrived')").get(date, phone)) {
+    return res.status(400).json({ error: "This phone number already has a booking today. Please call us to change it." });
+  }
+  const t = freeTable(date, start, guests);
+  if (!t) return res.status(409).json({ error: "That time was just taken. Please pick another time." });
+  const r = db.prepare("INSERT INTO reservations (name, phone, guests, table_id, date, start_min, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(name, phone, guests, t.id, date, start, "booked", new Date().toISOString());
+  res.json({ id: Number(r.lastInsertRowid), table: t.number, seats: t.seats, date, time: hhmm(start), heldUntil: hhmm(start + HOLD_MIN), endsAt: hhmm(start + SLOT_MIN) });
+});
+
+app.get("/reservations", allow("owner"), (req, res) => {
+  const n = nowIST();
+  const date = req.query.date || n.date;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Use date as YYYY-MM-DD" });
+  const rows = db.prepare("SELECT r.*, t.number AS table_number, t.seats AS table_seats FROM reservations r LEFT JOIN dining_tables t ON t.id = r.table_id WHERE r.date = ? ORDER BY r.start_min, r.id").all(date);
+  res.json(rows.map((r) => {
+    const holdUntil = Math.min(r.start_min + HOLD_MIN + r.hold_extra, r.start_min + SLOT_MIN);
+    const overdue = r.status === "booked" && (date < n.date || (date === n.date && n.min >= holdUntil));
+    return { id: r.id, name: r.name, phone: r.phone, guests: r.guests, table: r.table_number, seats: r.table_seats, date: r.date, time: hhmm(r.start_min), heldUntil: hhmm(holdUntil), endsAt: hhmm(r.start_min + SLOT_MIN), status: overdue ? "overdue" : r.status };
+  }));
+});
+
+app.patch("/reservations/:id", allow("owner"), (req, res) => {
+  const id = Number(req.params.id);
+  const r = db.prepare("SELECT * FROM reservations WHERE id = ?").get(id);
+  if (!r) return res.status(404).json({ error: "Reservation not found" });
+  if (r.status !== "booked") return res.status(400).json({ error: "This reservation is already " + r.status });
+  const action = req.body.action;
+  if (action === "arrived") db.prepare("UPDATE reservations SET status = 'arrived' WHERE id = ?").run(id);
+  else if (action === "hold") {
+  if (r.hold_extra + 2 * HOLD_MIN > SLOT_MIN) return res.status(400).json({ error: "Hold cannot go past the end of the slot. Please cancel instead." });
+  db.prepare("UPDATE reservations SET hold_extra = hold_extra + ? WHERE id = ?").run(HOLD_MIN, id);
+}
+  else if (action === "cancel") db.prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ?").run(id);
+  else return res.status(400).json({ error: "Unknown action" });
+  res.json({ id, action });
+});
