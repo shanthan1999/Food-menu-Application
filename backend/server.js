@@ -10,6 +10,7 @@ const db = new DatabaseSync("restaurant.db");
 
 db.exec("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT, items TEXT, total INTEGER, status TEXT)");
 try { db.exec("ALTER TABLE orders ADD COLUMN paid INTEGER DEFAULT 0"); } catch (e) {}
+try { db.exec("ALTER TABLE orders ADD COLUMN created_at TEXT"); } catch (e) {}
 const users = {
   waiter: { password: "waiter123", role: "waiter" },
   chef: { password: "chef123", role: "chef" },
@@ -159,3 +160,23 @@ app.delete("/menu/:id", allow("owner"), (req, res) => {
   db.prepare("DELETE FROM menu WHERE id = ?").run(Number(req.params.id));
   res.json({ ok: true });
 });
+
+const istDate = (iso) => new Date(new Date(iso).getTime() + 330 * 60000).toISOString().slice(0, 10);
+app.get("/sales/daily", allow("owner"), (req, res) => {
+  const date = req.query.date || istDate(new Date().toISOString());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Use date as YYYY-MM-DD" });
+  const rows = db.prepare("SELECT * FROM orders WHERE created_at IS NOT NULL").all().filter((r) => istDate(r.created_at) === date);
+  const byDish = {};
+  let total = 0;
+  rows.forEach((r) => {
+    total += r.total;
+    JSON.parse(r.items).forEach((i) => {
+      const d = byDish[i.name] || (byDish[i.name] = { name: i.name, qty: 0, amount: 0 });
+      d.qty += i.qty;
+      d.amount += i.qty * i.price;
+    });
+  });
+  const dishes = Object.values(byDish).sort((a, b) => b.amount - a.amount);
+  res.json({ date, orders: rows.length, total, dishes });
+});
+
