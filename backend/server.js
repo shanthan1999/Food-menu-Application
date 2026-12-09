@@ -11,6 +11,7 @@ const db = new DatabaseSync("restaurant.db");
 db.exec("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT, items TEXT, total INTEGER, status TEXT)");
 try { db.exec("ALTER TABLE orders ADD COLUMN paid INTEGER DEFAULT 0"); } catch (e) {}
 try { db.exec("ALTER TABLE orders ADD COLUMN created_at TEXT"); } catch (e) {}
+try { db.exec("ALTER TABLE orders ADD COLUMN paid_at TEXT"); } catch (e) {}
 const users = {
   waiter: { password: "waiter123", role: "waiter" },
   chef: { password: "chef123", role: "chef" },
@@ -89,7 +90,7 @@ function withNumbers(rows) {
   const count = {};
   return rows.map((r) => {
     count[r.tbl] = (count[r.tbl] || 0) + 1;
-    return { id: r.id, table: r.tbl, orderNo: count[r.tbl], createdAt: r.created_at, items: JSON.parse(r.items), total: r.total, status: r.status };
+    return { id: r.id, table: r.tbl, orderNo: count[r.tbl], createdAt: r.created_at, items: JSON.parse(r.items), total: r.total, status: r.status, paidAt: r.paid_at };
   });
 }
 app.get("/orders", allow("chef", "owner"), (req, res) => {
@@ -132,7 +133,7 @@ app.get("/bills/:table", allow("accountant", "owner"), (req, res) => {
 });
 
 app.post("/bills/:table/pay", allow("accountant", "owner"), (req, res) => {
-  const result = db.prepare("UPDATE orders SET paid = 1 WHERE tbl = ? AND paid = 0").run(req.params.table);
+  const result = db.prepare("UPDATE orders SET paid = 1, paid_at = ? WHERE tbl = ? AND paid = 0").run(new Date().toISOString(), req.params.table);
   res.json({ table: req.params.table, closed: result.changes });
 });
 
@@ -177,6 +178,15 @@ app.get("/sales/daily", allow("owner"), (req, res) => {
     });
   });
   const dishes = Object.values(byDish).sort((a, b) => b.amount - a.amount);
-  res.json({ date, orders: rows.length, total, dishes });
+  const byTable = {};
+rows.forEach((r) => {
+  const t = byTable[r.tbl] || (byTable[r.tbl] = { table: r.tbl, total: 0, paid: true, orders: [] });
+  t.total += r.total;
+  if (!r.paid) t.paid = false;
+  t.orders.push({ id: r.id, createdAt: r.created_at, paidAt: r.paid_at, total: r.total, paid: !!r.paid });
+});
+const tables = Object.values(byTable).sort((a, b) => Number(a.table) - Number(b.table));
+const undated = db.prepare("SELECT COALESCE(SUM(total), 0) AS t, COUNT(*) AS n FROM orders WHERE created_at IS NULL").get();
+res.json({ date, orders: rows.length, total, dishes, tables, undated });
 });
 

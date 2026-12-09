@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 const API = "https://didactic-doodle-69wj7x75rqw7hq7j-5000.app.github.dev";
 const json = { "Content-Type": "application/json" };
 const sections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
+const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
 const css = `
   body { background: #fff8f0; }
@@ -46,6 +47,8 @@ export default function App() {
   const cart = carts[table] || {};
   const [billTable, setBillTable] = useState("");
   const [tableBill, setTableBill] = useState(null);
+  const [salesDate, setSalesDate] = useState(todayIST());
+  const [sales, setSales] = useState(null);
 const login = async () => {
   const res = await fetch(API + "/login", { method: "POST", headers: json, body: JSON.stringify({ username, password }) });
   const data = await res.json();
@@ -60,6 +63,7 @@ const logout = () => {
   setRole(null);
   setOrders([]);
   setBills({});
+  setSales(null);
 };
 
 const authHeaders = { ...json, Authorization: "Bearer " + token };
@@ -70,13 +74,14 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
     if (role === "chef" || role === "owner") setOrders(await get("/orders"));
     if (role === "owner") setBills(await get("/bills"));
     if (role === "owner") setAllMenu(await get("/menu/all"));
+    if (role === "owner") setSales(await get("/sales/daily?date=" + salesDate));
   };
 
   useEffect(() => {
     load();
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
-  }, [role, token]);
+  }, [role, token, salesDate]);
 
   const change = (id, d) => setCarts({ ...carts, [table]: { ...cart, [id]: Math.max(0, (cart[id] || 0) + d) } });
 
@@ -125,7 +130,7 @@ const removeDish = (m) => {
 
   const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
   const dot = (c) => (c === "veg" ? "🟢" : "🔴");
-  const fmt = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+  const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 if (!role) {
     return (
       <div style={{ maxWidth: 320, margin: "80px auto", textAlign: "center" }}>
@@ -246,7 +251,7 @@ if (!role) {
             </button>
             {tableBill && (
               <div className="order">
-                <b>Table {tableBill.table}</b>
+                <b>Table {tableBill.table}</b>{tableBill.orders[0] && " · first order " + fmt(tableBill.orders[0].createdAt)}
                 {tableBill.orders.map((o) => (
                   <div key={o.id}>
                     Order {o.orderNo} ({fmt(o.createdAt)}): Rs {o.total}
@@ -289,7 +294,40 @@ if (!role) {
               <div className="card" key={t}><b>Table {t}</b><div className="big">Rs {amount}</div></div>
             ))}
           </div>
-          <h2>Total sales: Rs {grandTotal}</h2>
+          <h2>All-time sales: Rs {grandTotal} (all orders, paid and open)</h2>
+          <h2>Sales per dish</h2>
+<div className="order">
+  Date: <input type="date" value={salesDate} onChange={(e) => setSalesDate(e.target.value)} />{" "}
+  <button onClick={() => setSalesDate(todayIST())}>Today</button>
+  {sales && sales.dishes && (
+    <div style={{ marginTop: 8 }}>
+      {sales.dishes.length === 0 && <p>No sales on this date</p>}
+      {sales.dishes.length > 0 && (
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr style={{ textAlign: "left" }}><th>Dish</th><th>Qty sold</th><th>Amount (Rs)</th></tr>
+          </thead>
+          <tbody>
+            {sales.dishes.map((d) => (
+              <tr key={d.name}><td>{d.name}</td><td>{d.qty}</td><td>{d.amount}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="big">Day total: Rs {sales.total} · {sales.orders} orders</p>
+      {sales.undated && sales.undated.n > 0 && <p>Undated older orders: Rs {sales.undated.t} · {sales.undated.n} orders (saved before dates were added)</p>}
+      <h3>Bills of the day</h3>
+      {sales.tables && sales.tables.map((t) => (
+        <div key={t.table} style={{ marginTop: 8 }}>
+          <b>Table {t.table}</b> · Rs {t.total} · {t.paid ? "PAID" : "OPEN"}
+          {t.orders.map((o) => (
+            <div key={o.id}>{fmt(o.createdAt)}: Rs {o.total}{o.paid ? (o.paidAt ? " (paid " + fmt(o.paidAt) + ")" : " (paid)") : ""}</div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )}
+</div>
           <h2>Manage menu</h2>
 <div className="order">
   <b>Add a dish</b><br />
