@@ -261,6 +261,7 @@ export default function App() {
   const [menu, setMenu] = useState([]);
   const [allMenu, setAllMenu] = useState([]);
   const [dish, setDish] = useState({ name: "", type: "Starters", category: "veg", price: "" });
+  const [editing, setEditing] = useState(null);
   const [orders, setOrders] = useState([]);
   const [bills, setBills] = useState({});
   const [filter, setFilter] = useState("all");
@@ -340,12 +341,13 @@ const addDish = async () => {
   setDish({ ...dish, name: "", price: "" });
 };
 const editDish = (m) => {
-  const name = prompt("Dish name", m.name);
-  if (name === null) return;
-  const price = prompt("Price (Rs)", m.price);
-  if (price === null) return;
-  if (!name.trim() || !(Number(price) > 0)) { alert("Invalid name or price"); return; }
-  menuCall("/menu/" + m.id, "PATCH", { name, price: Number(price) });
+  setEditing({ id: m.id, name: m.name, price: String(m.price) });
+};
+const saveEdit = async () => {
+  if (!editing) return;
+  if (!editing.name.trim() || !(Number(editing.price) > 0)) { alert("Enter a dish name and a price above 0"); return; }
+  await menuCall("/menu/" + editing.id, "PATCH", { name: editing.name.trim(), price: Number(editing.price) });
+  setEditing(null);
 };
 const removeDish = (m) => {
   if (confirm("Remove " + m.name + " for good? (Use Sold out to hide it for today.)")) menuCall("/menu/" + m.id, "DELETE");
@@ -575,7 +577,18 @@ if (!role && booking) return <BookTable onBack={() => setBooking(false)} />;
 </div>
 {allMenu.map((m) => (
   <div key={m.id} className="order">
-    {dot(m.category)} <b>{m.name}</b> ({m.type}) · Rs {m.price}{m.hidden ? " · SOLD OUT (hidden)" : ""}
+    {editing && editing.id === m.id ? (
+          <div>
+            <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} style={{ width: 180 }} />{" "}
+            <input type="number" value={editing.price} onChange={(e) => setEditing({ ...editing, price: e.target.value })} style={{ width: 80 }} />{" "}
+            <button onClick={saveEdit}>Save</button>
+            <button onClick={() => setEditing(null)}>Cancel</button>
+          </div>
+        ) : (
+          <div>
+            {dot(m.category)} <b>{m.name}</b> ({m.type}) · Rs {m.price}{m.hidden ? " · SOLD OUT (hidden)" : ""}
+          </div>
+        )}
     <div className="act" style={{ marginTop: 8 }}>
       <button onClick={() => editDish(m)}>Edit</button>
       <button onClick={() => menuCall("/menu/" + m.id, "PATCH", { hidden: !m.hidden })}>{m.hidden ? "Show again" : "Sold out"}</button>
