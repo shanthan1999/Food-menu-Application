@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 const API = import.meta.env.VITE_API_URL || "https://didactic-doodle-69wj7x75rqw7hq7j-5000.app.github.dev";
 const json = { "Content-Type": "application/json" };
 const RESTAURANT_PHONE = import.meta.env.VITE_RESTAURANT_PHONE || "9000000000";
-const sections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
+const defaultSections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
 const css = `
@@ -260,6 +260,8 @@ export default function App() {
   const [loginError, setLoginError] = useState("");
   const [menu, setMenu] = useState([]);
   const [allMenu, setAllMenu] = useState([]);
+  const [sections, setSections] = useState(defaultSections);
+  const [newSection, setNewSection] = useState("");
   const [dish, setDish] = useState({ name: "", type: "Starters", category: "veg", price: "" });
   const [editing, setEditing] = useState(null);
   const [orders, setOrders] = useState([]);
@@ -295,6 +297,7 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
     if (!token) return;
     const get = async (path) => (await fetch(API + path, { headers: authHeaders })).json();
     if (role === "waiter") setMenu(await get("/menu"));
+    if (role === "waiter" || role === "owner") setSections(await get("/sections"));
     if (role === "chef" || role === "owner") setOrders(await get("/orders"));
     if (role === "owner") setBills(await get("/bills"));
     if (role === "owner") setAllMenu(await get("/menu/all"));
@@ -333,6 +336,14 @@ const authHeaders = { ...json, Authorization: "Bearer " + token };
 
   const menuCall = async (path, method, body) => {
   await fetch(API + path, { method, headers: authHeaders, body: body ? JSON.stringify(body) : undefined });
+  load();
+};
+const addSection = async () => {
+  if (!newSection.trim()) { alert("Enter a section name"); return; }
+  const res = await fetch(API + "/sections", { method: "POST", headers: authHeaders, body: JSON.stringify({ name: newSection.trim() }) });
+  const data = await res.json();
+  if (!res.ok) { alert(data.error); return; }
+  setNewSection("");
   load();
 };
 const addDish = async () => {
@@ -583,6 +594,11 @@ if (!role && booking) return <BookTable onBack={() => setBooking(false)} />;
           <h2>Dining tables</h2>
           <OwnerTables token={token} />
           <h2>Manage menu</h2>
+          <div className="order">
+            <b>Add a section</b><br />
+            <input placeholder="New section name" value={newSection} onChange={(e) => setNewSection(e.target.value)} />{" "}
+            <button onClick={addSection}>Add section</button>
+          </div>
 <div className="order">
   <b>Add a dish</b><br />
   <input placeholder="Dish name" value={dish.name} onChange={(e) => setDish({ ...dish, name: e.target.value })} />{" "}
