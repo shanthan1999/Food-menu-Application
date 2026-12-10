@@ -34,7 +34,7 @@ cd frontend
 npm install
 npm run dev
 
-Set the API address at the top of frontend/src/App.jsx to your backend URL.
+The frontend reads the backend address from an environment variable. Copy frontend/.env.example to frontend/.env and set VITE_API_URL to your backend URL (for a Codespace, the port 5000 URL). Vite only reads .env when the dev server starts, so restart it after changing the file. If the variable is not set, the app falls back to the default Codespaces URL in App.jsx.
 
 ## Daily sales report (owner)
 
