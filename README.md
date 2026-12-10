@@ -70,7 +70,7 @@ Backend routes
 Limits (honest list)
 - No SMS or WhatsApp confirmation. The customer only sees the confirmation on screen and has to call if late. Messaging needs a paid service, so it is a later upgrade.
 - No rate limit or phone check on the public booking route, so someone could submit fake bookings. The owner can cancel them. A limit or a code check should come before real use.
-- The restaurant phone number on the confirmation screen is set in RESTAURANT_PHONE at the top of frontend/src/App.jsx. It is a placeholder for the demo.
+- The restaurant phone number on the confirmation screen comes from VITE_RESTAURANT_PHONE in frontend/.env, and falls back to the placeholder 9000000000 if it is not set. Restart the frontend after changing it.
 - IGNORE_WINDOW in backend/server.js must stay false in real use. It is set to true only to test outside booking hours.
 - Booking hours, slot length, hold time and the 18:00 evening start are constants at the top of the reservations code in backend/server.js.
 - Editing a table's seats means removing it and adding it again.

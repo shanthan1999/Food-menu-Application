@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 
 const API = import.meta.env.VITE_API_URL || "https://didactic-doodle-69wj7x75rqw7hq7j-5000.app.github.dev";
 const json = { "Content-Type": "application/json" };
-const RESTAURANT_PHONE = "9000000000";
+const RESTAURANT_PHONE = import.meta.env.VITE_RESTAURANT_PHONE || "9000000000";
 const sections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
