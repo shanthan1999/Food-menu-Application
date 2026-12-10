@@ -12,12 +12,29 @@ db.exec("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT
 try { db.exec("ALTER TABLE orders ADD COLUMN paid INTEGER DEFAULT 0"); } catch (e) {}
 try { db.exec("ALTER TABLE orders ADD COLUMN created_at TEXT"); } catch (e) {}
 try { db.exec("ALTER TABLE orders ADD COLUMN paid_at TEXT"); } catch (e) {}
-const users = {
-  waiter: { password: "waiter123", role: "waiter" },
-  chef: { password: "chef123", role: "chef" },
-  accountant: { password: "acc123", role: "accountant" },
-  owner: { password: "owner123", role: "owner" },
-};
+
+const crypto = require("node:crypto");
+db.exec("CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password_hash TEXT, salt TEXT, role TEXT, created_at TEXT)");
+function hashPassword(password, salt) {
+  return crypto.scryptSync(password, salt, 64).toString("hex");
+}
+function addUser(username, password, role) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  db.prepare("INSERT OR REPLACE INTO users (username, password_hash, salt, role, created_at) VALUES (?, ?, ?, ?, ?)")
+    .run(username, hashPassword(password, salt), salt, role, new Date().toISOString());
+}
+if (db.prepare("SELECT COUNT(*) AS c FROM users").get().c === 0) {
+  addUser("waiter", "waiter123", "waiter");
+  addUser("chef", "chef123", "chef");
+  addUser("accountant", "acc123", "accountant");
+  addUser("owner", "owner123", "owner");
+}
+function checkPassword(password, salt, expected) {
+  const actual = Buffer.from(hashPassword(password, salt), "hex");
+  const want = Buffer.from(expected, "hex");
+  if (actual.length !== want.length) return false;
+  return crypto.timingSafeEqual(actual, want);
+}
 
 db.exec("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, role TEXT, created_at TEXT)");
 const SESSION_HOURS = Number(process.env.SESSION_HOURS || 12);
@@ -130,8 +147,8 @@ rows.forEach((r) => { bills[r.tbl] = r.t; });
 
 app.post("/login", (req, res) => {
   const { username, password } = req.body;
-  const user = users[username];
-  if (!user || user.password !== password) {
+  const user = db.prepare("SELECT * FROM users WHERE username = ?").get(String(username || ""));
+  if (!user || !checkPassword(String(password || ""), user.salt, user.password_hash)) {
     return res.status(401).json({ error: "Wrong username or password" });
   }
   const token = crypto.randomUUID();
