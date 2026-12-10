@@ -6,7 +6,7 @@ app.use(cors());
 app.use(express.json());
 
 const { DatabaseSync } = require("node:sqlite");
-const db = new DatabaseSync("restaurant.db");
+const db = new DatabaseSync(process.env.DB_FILE || "restaurant.db");
 
 db.exec("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT, items TEXT, total INTEGER, status TEXT)");
 try { db.exec("ALTER TABLE orders ADD COLUMN paid INTEGER DEFAULT 0"); } catch (e) {}
@@ -68,7 +68,8 @@ app.get("/menu/all", allow("owner"), (req, res) => {
   res.json(db.prepare("SELECT * FROM menu ORDER BY id").all());
 });
 
-app.listen(5000, () => console.log("Server running on port 5000"));
+const PORT = Number(process.env.PORT) || 5000;
+app.listen(PORT, () => console.log("Server running on port " + PORT));
 // Waiter places an order: { table: 3, items: [{ id: 1, qty: 2 }] }
 app.post("/orders", allow("waiter"), (req, res) => {
   const { table, items } = req.body;
