@@ -354,6 +354,26 @@ const removeDish = (m) => {
 };
 
   const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
+  const printBill = () => {
+    if (!tableBill) return;
+    const rows = tableBill.orders.map((o) => o.items.map((i) =>
+      "<tr><td>" + i.qty + " x " + i.name + "</td><td style=\"text-align:right\">Rs " + (i.price * i.qty) + "</td></tr>"
+    ).join("")).join("");
+    const html = "<html><head><title>Bill table " + tableBill.table + "</title>" +
+      "<style>body{font-family:system-ui,sans-serif;padding:24px;max-width:360px;margin:0 auto}" +
+      "h2{margin:0 0 4px}td{padding:2px 0}hr{border:none;border-top:1px dashed #999;margin:8px 0}</style></head><body>" +
+      "<h2>Spice Garden</h2>" +
+      "<div>Table " + tableBill.table + "</div>" +
+      "<div>" + new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) + "</div><hr />" +
+      "<table style=\"width:100%\">" + rows + "</table><hr />" +
+      "<div style=\"display:flex;justify-content:space-between\"><b>Total</b><b>Rs " + tableBill.total + "</b></div>" +
+      "<p style=\"text-align:center;margin-top:16px\">Thank you. Please visit again.</p>" +
+      "<script>window.print()</script></body></html>";
+    const w = window.open("", "_blank", "width=420,height=640");
+    if (!w) { alert("Please allow pop-ups for this site to print the bill"); return; }
+    w.document.write(html);
+    w.document.close();
+  };
   const dot = (c) => (c === "veg" ? "🟢" : "🔴");
   const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 if (!role && booking) return <BookTable onBack={() => setBooking(false)} />;
@@ -485,6 +505,9 @@ if (!role && booking) return <BookTable onBack={() => setBooking(false)} />;
                   </div>
                 ))}
                 <b>Total: Rs {tableBill.total}</b>
+                <div style={{ marginTop: 8 }}>
+                  <button onClick={printBill}>Print bill</button>
+                </div>
                 {tableBill.orders.length > 0 && (
   <div>
     <button
