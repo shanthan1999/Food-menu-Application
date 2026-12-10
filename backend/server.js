@@ -18,12 +18,25 @@ const users = {
   accountant: { password: "acc123", role: "accountant" },
   owner: { password: "owner123", role: "owner" },
 };
-const sessions = {};
+
+db.exec("CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, role TEXT, created_at TEXT)");
+const SESSION_HOURS = Number(process.env.SESSION_HOURS || 12);
+function sessionRole(token) {
+  if (!token) return null;
+  const row = db.prepare("SELECT role, created_at FROM sessions WHERE token = ?").get(token);
+  if (!row) return null;
+  const ageMs = Date.now() - Date.parse(row.created_at);
+  if (!(ageMs < SESSION_HOURS * 60 * 60 * 1000)) {
+    db.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+    return null;
+  }
+  return row.role;
+}
 
 function allow(...roles) {
   return (req, res, next) => {
     const token = (req.headers.authorization || "").replace("Bearer ", "");
-    const role = sessions[token];
+    const role = sessionRole(token);
     if (!role) return res.status(401).json({ error: "Please log in" });
     if (!roles.includes(role)) return res.status(403).json({ error: "Not allowed for your role" });
     next();
@@ -122,7 +135,7 @@ app.post("/login", (req, res) => {
     return res.status(401).json({ error: "Wrong username or password" });
   }
   const token = crypto.randomUUID();
-  sessions[token] = user.role;
+  db.prepare("INSERT INTO sessions (token, role, created_at) VALUES (?, ?, ?)").run(token, user.role, new Date().toISOString());
   res.json({ token, role: user.role });
 });
 
