@@ -168,11 +168,17 @@ app.post("/bills/:table/pay", allow("accountant", "owner"), (req, res) => {
   res.json({ table: req.params.table, closed: result.changes });
 });
 
-const dishTypes = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
+const seedSections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
+db.exec("CREATE TABLE IF NOT EXISTS sections (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE)");
+if (db.prepare("SELECT COUNT(*) AS c FROM sections").get().c === 0) {
+  const insSection = db.prepare("INSERT INTO sections (name) VALUES (?)");
+  seedSections.forEach((s) => insSection.run(s));
+}
+const sectionNames = () => db.prepare("SELECT name FROM sections ORDER BY id").all().map((r) => r.name);
 app.post("/menu", allow("owner"), (req, res) => {
   const { name, type, category, price } = req.body;
   if (!name || !String(name).trim() || !(Number(price) > 0)) return res.status(400).json({ error: "Name and price required" });
-  if (!["veg", "non-veg"].includes(category) || !dishTypes.includes(type)) return res.status(400).json({ error: "Bad category or type" });
+  if (!["veg", "non-veg"].includes(category) || !sectionNames().includes(type)) return res.status(400).json({ error: "Bad category or type" });
   const r = db.prepare("INSERT INTO menu (name, type, category, price) VALUES (?, ?, ?, ?)").run(String(name).trim(), type, category, Math.round(Number(price)));
   res.json({ id: Number(r.lastInsertRowid) });
 });
@@ -187,6 +193,17 @@ app.patch("/menu/:id", allow("owner"), (req, res) => {
   if (!name || !(price > 0)) return res.status(400).json({ error: "Invalid name or price" });
   db.prepare("UPDATE menu SET name = ?, price = ?, hidden = ? WHERE id = ?").run(name, price, hidden, id);
   res.json({ id });
+});
+app.get("/sections", allow("waiter", "owner"), (req, res) => {
+  res.json(sectionNames());
+});
+app.post("/sections", allow("owner"), (req, res) => {
+  const name = String(req.body.name || "").trim();
+  if (!name) return res.status(400).json({ error: "Section name required" });
+  if (name.length > 40) return res.status(400).json({ error: "Section name is too long" });
+  if (db.prepare("SELECT id FROM sections WHERE name = ?").get(name)) return res.status(400).json({ error: "That section already exists" });
+  const r = db.prepare("INSERT INTO sections (name) VALUES (?)").run(name);
+  res.json({ id: Number(r.lastInsertRowid), name });
 });
 app.delete("/menu/:id", allow("owner"), (req, res) => {
   db.prepare("DELETE FROM menu WHERE id = ?").run(Number(req.params.id));
