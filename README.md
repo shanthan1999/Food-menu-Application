@@ -1,6 +1,16 @@
 # Spice Garden - Restaurant Order Management App
 
-A full-stack restaurant app built with React and Node.js (Express). It supports four roles working on the same orders.
+A full-stack restaurant app built with React and Node.js (Express), with everything stored in SQLite. Four roles work on the same orders and the screens refresh every few seconds: a waiter takes orders, a chef moves them from cooking to ready, an accountant bills the table and marks it paid, and the owner watches sales and manages the menu. Demo logins for all four are in the table below.
+
+What it does today:
+- Orders are numbered per table and stamped with the time they were placed, and paying a bill closes that table.
+- The menu lives in the database. The owner adds, renames, reprices, marks Sold out or removes a dish, and adds new menu sections, which then appear for waiters.
+- A customer books a table from the login page without an account, and can look up or cancel that booking later with the phone number they booked with.
+- The owner gets a daily sales report by dish, the day total and that day's bills.
+- A bill prints, or saves as a PDF, from the accountant screen.
+- Logins are stored in the database with scrypt-hashed passwords. Sessions survive a backend restart and expire after 12 hours.
+
+Tests: 23 backend tests cover logins and roles, order totals and numbering, bill payment, menu editing, menu sections and table booking. Run `npm test` in the `backend` folder. The tests start their own server on a spare port with a temporary database, so a running app is untouched.
 
 ## Features
 - Waiter: browse the menu by section (Starters, Breads, Curries, Biryani, Desserts, Drinks), filter veg / non-veg, pick a table and place an order. Each table keeps its own cart, and orders are numbered per table with the time they were placed.
@@ -78,7 +88,6 @@ Limits (honest list)
 
 
 ## Possible next steps
-- A proper edit form for dishes instead of pop-ups
-- Add new menu sections from the owner screen
-- Print or download bills
-
+- Split the single large App.jsx into one component per screen
+- Short codes by SMS so only the person who booked can cancel a booking
+- Rate limiting on the login route
