@@ -230,7 +230,7 @@ const HOLD_MIN = 15;            // we wait this long after the booked time, then
 const EVENING_START = 18 * 60;  // first bookable time 18:00
 const LAST_START = 22 * 60 + 15; // last start so the 90 min slot ends by closing (23:45)
 const STEP = 30;                // a time every 30 minutes
-const IGNORE_WINDOW = false;    // set true ONLY while testing outside booking hours
+const IGNORE_WINDOW = process.env.IGNORE_WINDOW === "1";    // set true ONLY while testing outside booking hours
 
 const bookingWindow = (dow) => (dow === 0 || dow === 6 ? [10 * 60, 16 * 60] : [11 * 60, 15 * 60]);
 const nowIST = () => {
@@ -335,4 +335,25 @@ app.patch("/reservations/:id", allow("owner"), (req, res) => {
   else if (action === "cancel") db.prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ?").run(id);
   else return res.status(400).json({ error: "Unknown action" });
   res.json({ id, action });
+});
+
+// A customer can look up their booking with the phone they booked with
+app.post("/reservations/lookup", (req, res) => {
+  const phone = String(req.body.phone || "").replace(/\s+/g, "");
+  if (!/^\d{10}$/.test(phone)) return res.status(400).json({ error: "Please enter a 10 digit phone number" });
+  const n = nowIST();
+  const r = db.prepare("SELECT r.*, t.number AS table_number FROM reservations r LEFT JOIN dining_tables t ON t.id = r.table_id WHERE r.phone = ? AND r.status IN ('booked', 'arrived') AND r.date >= ? ORDER BY r.date ASC, r.start_min ASC").get(phone, n.date);
+  if (!r) return res.status(404).json({ error: "No booking found for this number" });
+  res.json({ id: r.id, name: r.name, date: r.date, time: hhmm(r.start_min), guests: r.guests, table: r.table_number, status: r.status, heldUntil: hhmm(Math.min(r.start_min + HOLD_MIN + r.hold_extra, r.start_min + SLOT_MIN)) });
+});
+
+// A customer can cancel their own booking, matched on the phone number
+app.post("/reservations/:id/cancel", (req, res) => {
+  const id = Number(req.params.id);
+  const phone = String(req.body.phone || "").replace(/\s+/g, "");
+  const r = db.prepare("SELECT * FROM reservations WHERE id = ?").get(id);
+  if (!r || r.phone !== phone) return res.status(404).json({ error: "Booking not found" });
+  if (r.status !== "booked") return res.status(400).json({ error: "This booking is already " + r.status });
+  db.prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ?").run(id);
+  res.json({ id, cancelled: true });
 });

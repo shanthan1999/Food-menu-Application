@@ -142,6 +142,32 @@ function BookTable({ onBack }) {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
+  const [findPhone, setFindPhone] = useState("");
+  const [found, setFound] = useState(null);
+  const [findMsg, setFindMsg] = useState("");
+  const findBooking = async () => {
+    setFindMsg("");
+    setFound(null);
+    const res = await fetch(API + "/reservations/lookup", {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ phone: findPhone }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setFindMsg(data.error); return; }
+    setFound(data);
+  };
+  const cancelBooking = async () => {
+    const res = await fetch(API + "/reservations/" + found.id + "/cancel", {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ phone: findPhone }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setFindMsg(data.error); return; }
+    setFound(null);
+    setFindMsg("Your booking is cancelled. Thank you for telling us.");
+  };
   const loadSlots = async () => {
     const res = await fetch(API + "/reservations/slots?guests=" + guests);
     const data = await res.json();
@@ -204,10 +230,24 @@ function BookTable({ onBack }) {
           <input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} style={field} />
           <input placeholder="Phone (10 digits)" value={phone} onChange={(e) => setPhone(e.target.value)} style={field} />
           <button onClick={book} style={{ padding: "8px 24px" }}>Book table</button>
+          <hr />
+      <h3>Already booked?</h3>
+      <p>Enter the phone number you booked with to see or cancel your booking.</p>
+      <input placeholder="Phone (10 digits)" value={findPhone} onChange={(e) => setFindPhone(e.target.value)} style={field} />
+      <button onClick={findBooking} style={{ padding: "8px 24px" }}>Find my booking</button>
+      {findMsg && <p>{findMsg}</p>}
+      {found && (
+        <div>
+          <p><b>{found.name}</b>, table {found.table} for {found.guests} guests on {found.date} at {found.time}.</p>
+          <p>Status: {found.status}. Your table is held until {found.heldUntil}.</p>
+          <button onClick={() => { if (confirm("Cancel your booking for " + found.time + "?")) cancelBooking(); }} style={{ padding: "8px 24px" }}>Cancel my booking</button>
+        </div>
+      )}
+      <p><button onClick={onBack}>Back</button></p>
         </div>
       )}
       {error && <p style={{ color: "red" }}>{error}</p>}
-      <p><button onClick={onBack}>Back</button></p>
+      
     </div>
   );
 }
