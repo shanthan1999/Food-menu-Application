@@ -92,7 +92,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    onConnectionChange(setOffline);
+    onConnectionChange((connected) => setOffline(!connected));
   }, []);
 
   useEffect(() => {
