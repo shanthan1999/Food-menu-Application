@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import OwnerTables from "./components/OwnerTables.jsx";
 import OwnerReservations from "./components/OwnerReservations.jsx";
 import BookTable from "./components/BookTable.jsx";
+import BillScreen from "./components/BillScreen.jsx";
 import { API, json } from "./api.js";
 const RESTAURANT_PHONE = import.meta.env.VITE_RESTAURANT_PHONE || "9000000000";
 const defaultSections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
@@ -271,51 +272,7 @@ if (!role && booking) return <BookTable onBack={() => setBooking(false)} />;
         </div>
       )}
 
-    {role === "accountant" && (
-          <div>
-            <h2>Table bill</h2>
-            <input
-              type="number"
-              placeholder="Table number"
-              value={billTable}
-              onChange={(e) => setBillTable(e.target.value)}
-            />
-            <button
-              onClick={async () => {
-                const res = await fetch(API + "/bills/" + billTable, { headers: authHeaders });
-                setTableBill(res.ok ? await res.json() : null);
-              }}
-            >
-              Get bill
-            </button>
-            {tableBill && (
-              <div className="order">
-                <b>Table {tableBill.table}</b>{tableBill.orders[0] && " · first order " + fmt(tableBill.orders[0].createdAt)}
-                {tableBill.orders.map((o) => (
-                  <div key={o.id}>
-                    Order {o.orderNo} ({fmt(o.createdAt)}): Rs {o.total}
-                  </div>
-                ))}
-                <b>Total: Rs {tableBill.total}</b>
-                <div style={{ marginTop: 8 }}>
-                  <button onClick={printBill}>Print bill</button>
-                </div>
-                {tableBill.orders.length > 0 && (
-  <div>
-    <button
-      onClick={async () => {
-        await fetch(API + "/bills/" + tableBill.table + "/pay", { method: "POST", headers: authHeaders });
-        setTableBill(null);
-      }}
-    >
-      Mark bill paid
-    </button>
-  </div>
-)}
-              </div>
-            )}
-          </div>
-        )}
+{role === "accountant" && <BillScreen token={token} />}
 
       {role === "owner" && (
         <div>
