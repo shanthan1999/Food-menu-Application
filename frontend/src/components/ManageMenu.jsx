@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { API, json } from "../api.js";
+import { safeJson } from "../net.js";
 
 const dot = (c) => (c === "veg" ? "🟢" : "🔴");
 
@@ -9,14 +10,14 @@ export default function ManageMenu({ token, sections, allMenu, onReload }) {
   const [editing, setEditing] = useState(null);
   const authHeaders = { ...json, Authorization: "Bearer " + token };
   const menuCall = async (path, method, body) => {
-    await fetch(API + path, { method, headers: authHeaders, body: body ? JSON.stringify(body) : undefined });
+    const { ok, error } = await safeJson(API + path, { method, headers: authHeaders, body: body ? JSON.stringify(body) : undefined });
+    if (!ok) { alert(error); return; }
     onReload();
   };
   const addSection = async () => {
     if (!newSection.trim()) { alert("Enter a section name"); return; }
-    const res = await fetch(API + "/sections", { method: "POST", headers: authHeaders, body: JSON.stringify({ name: newSection.trim() }) });
-    const data = await res.json();
-    if (!res.ok) { alert(data.error); return; }
+    const { ok, error } = await safeJson(API + "/sections", { method: "POST", headers: authHeaders, body: JSON.stringify({ name: newSection.trim() }) });
+    if (!ok) { alert(error); return; }
     setNewSection("");
     onReload();
   };

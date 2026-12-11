@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { API, json } from "../api.js";
+import { safeJson } from "../net.js";
 
 const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 
-export default function BillScreen({ token }) {
+export default function BillScreen({ token, offline }) {
   const [billTable, setBillTable] = useState("");
   const [tableBill, setTableBill] = useState(null);
   const authHeaders = { ...json, Authorization: "Bearer " + token };
@@ -37,9 +38,11 @@ export default function BillScreen({ token }) {
         onChange={(e) => setBillTable(e.target.value)}
       />
       <button
+        disabled={offline}
         onClick={async () => {
-          const res = await fetch(API + "/bills/" + billTable, { headers: authHeaders });
-          setTableBill(res.ok ? await res.json() : null);
+          const { ok, data, error } = await safeJson(API + "/bills/" + billTable, { headers: authHeaders });
+          if (ok) setTableBill(data);
+          else alert(error);
         }}
       >
         Get bill
@@ -59,8 +62,10 @@ export default function BillScreen({ token }) {
           {tableBill.orders.length > 0 && (
             <div>
               <button
+                disabled={offline}
                 onClick={async () => {
-                  await fetch(API + "/bills/" + tableBill.table + "/pay", { method: "POST", headers: authHeaders });
+                  const { ok, error } = await safeJson(API + "/bills/" + tableBill.table + "/pay", { method: "POST", headers: authHeaders });
+                  if (!ok) { alert(error); return; }
                   setTableBill(null);
                 }}
               >

@@ -10,6 +10,7 @@ import OwnerTables from "./components/OwnerTables.jsx";
 import ManageMenu from "./components/ManageMenu.jsx";
 import BookTable from "./components/BookTable.jsx";
 import { API, json } from "./api.js";
+import { apiFetch, safeJson, onConnectionChange } from "./net.js";
 
 const defaultSections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -37,6 +38,7 @@ const css = `
   .badge { float: right; padding: 2px 10px; border-radius: 10px; background: #eee; text-transform: capitalize; }
   .act button { margin-right: 8px; padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; background: #333; color: white; }
   .big { font-size: 22px; font-weight: bold; }
+  .offline { background: #fdecea; border: 1px solid #e53935; color: #8a1c12; padding: 10px 14px; border-radius: 10px; margin-top: 12px; }
 `;
 
 export default function App() {
@@ -57,11 +59,11 @@ export default function App() {
   const [salesDate, setSalesDate] = useState(todayIST());
   const [sales, setSales] = useState(null);
   const [booking, setBooking] = useState(false);
+  const [offline, setOffline] = useState(false);
 
   const login = async () => {
-    const res = await fetch(API + "/login", { method: "POST", headers: json, body: JSON.stringify({ username, password }) });
-    const data = await res.json();
-    if (!res.ok) { setLoginError(data.error); return; }
+    const { ok, data, error } = await safeJson(API + "/login", { method: "POST", headers: json, body: JSON.stringify({ username, password }) });
+    if (!ok) { setLoginError(error); return; }
     setToken(data.token);
     setRole(data.role);
     setLoginError("");
@@ -76,14 +78,22 @@ export default function App() {
   const authHeaders = { ...json, Authorization: "Bearer " + token };
   const load = async () => {
     if (!token) return;
-    const get = async (path) => (await fetch(API + path, { headers: authHeaders })).json();
-    if (role === "waiter") setMenu(await get("/menu"));
-    if (role === "waiter" || role === "owner") setSections(await get("/sections"));
-    if (role === "chef" || role === "owner") setOrders(await get("/orders"));
-    if (role === "owner") setBills(await get("/bills"));
-    if (role === "owner") setAllMenu(await get("/menu/all"));
-    if (role === "owner") setSales(await get("/sales/daily?date=" + salesDate));
+    try {
+      const get = async (path) => (await apiFetch(API + path, { headers: authHeaders })).json();
+      if (role === "waiter") setMenu(await get("/menu"));
+      if (role === "waiter" || role === "owner") setSections(await get("/sections"));
+      if (role === "chef" || role === "owner") setOrders(await get("/orders"));
+      if (role === "owner") setBills(await get("/bills"));
+      if (role === "owner") setAllMenu(await get("/menu/all"));
+      if (role === "owner") setSales(await get("/sales/daily?date=" + salesDate));
+    } catch {
+      // The banner already says the server is unreachable, and the last good data stays on screen.
+    }
   };
+
+  useEffect(() => {
+    onConnectionChange(setOffline);
+  }, []);
 
   useEffect(() => {
     load();
@@ -98,18 +108,19 @@ export default function App() {
     const items = cartItems.map((m) => ({ id: m.id, qty: cart[m.id] }));
     if (items.length === 0) return;
     if (!Number.isInteger(Number(table)) || Number(table) < 1) { alert("Enter a valid table number (1 or more)"); return; }
-    const res = await fetch(API + "/orders", {
+    const { ok, error } = await safeJson(API + "/orders", {
       method: "POST",
       headers: authHeaders,
       body: JSON.stringify({ table: Number(table), items }),
     });
-    if (!res.ok) { alert("A dish in this order is no longer available. Remove it and try again."); return; }
+    if (!ok) { alert(error === "Dish not available" ? "A dish in this order is no longer available. Remove it and try again." : error); return; }
     setCarts({ ...carts, [table]: {} });
     load();
   };
 
   const setStatus = async (id, status) => {
-    await fetch(API + "/orders/" + id, { method: "PATCH", headers: authHeaders, body: JSON.stringify({ status }) });
+    const { ok, error } = await safeJson(API + "/orders/" + id, { method: "PATCH", headers: authHeaders, body: JSON.stringify({ status }) });
+    if (!ok) alert(error);
     load();
   };
 
@@ -155,6 +166,8 @@ export default function App() {
         </div>
       </div>
 
+      {offline && <div className="offline">Cannot reach the server. Showing the last data it sent, and retrying every few seconds.</div>}
+
       {role === "waiter" && (
         <WaiterScreen
           menu={menu}
@@ -166,12 +179,13 @@ export default function App() {
           onQty={change}
           onTable={setTable}
           onPlace={placeOrder}
+          offline={offline}
         />
       )}
 
       {role === "chef" && <KitchenScreen orders={orders} onStatus={setStatus} />}
 
-      {role === "accountant" && <BillScreen token={token} />}{role === "owner" && (
+      {role === "accountant" && <BillScreen token={token} offline={offline} />}{role === "owner" && (
         <div>
           <OwnerOrders orders={orders} />
           <OwnerSales bills={bills} sales={sales} salesDate={salesDate} onDateChange={setSalesDate} />

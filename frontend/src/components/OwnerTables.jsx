@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { API, json } from "../api.js";
+import { safeJson } from "../net.js";
 
 export default function OwnerTables({ token }) {
   const [tables, setTables] = useState([]);
@@ -8,20 +9,19 @@ export default function OwnerTables({ token }) {
   const [error, setError] = useState("");
   const headers = { ...json, Authorization: "Bearer " + token };
   const load = async () => {
-    const res = await fetch(API + "/tables", { headers });
-    if (res.ok) setTables(await res.json());
+    const { ok, data } = await safeJson(API + "/tables", { headers });
+    if (ok) setTables(data);
   };
   useEffect(() => {
     load();
   }, [token]);
   const add = async () => {
-    const res = await fetch(API + "/tables", {
+    const { ok, error } = await safeJson(API + "/tables", {
       method: "POST",
       headers,
       body: JSON.stringify({ number: Number(number), seats: Number(seats) }),
     });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error); return; }
+    if (!ok) { setError(error); return; }
     setError("");
     setNumber("");
     setSeats("");
@@ -29,9 +29,8 @@ export default function OwnerTables({ token }) {
   };
   const remove = async (t) => {
     if (!confirm("Remove table " + t.number + "?")) return;
-    const res = await fetch(API + "/tables/" + t.id, { method: "DELETE", headers });
-    const data = await res.json();
-    if (!res.ok) alert(data.error);
+    const { ok, error } = await safeJson(API + "/tables/" + t.id, { method: "DELETE", headers });
+    if (!ok) alert(error);
     load();
   };
   return (

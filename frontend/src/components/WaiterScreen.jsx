@@ -1,6 +1,6 @@
 const dot = (c) => (c === "veg" ? "🟢" : "🔴");
 
-export default function WaiterScreen({ menu, sections, cart, table, filter, onFilter, onQty, onTable, onPlace }) {
+export default function WaiterScreen({ menu, sections, cart, table, filter, onFilter, onQty, onTable, onPlace, offline }) {
   const cartItems = menu.filter((m) => cart[m.id] > 0);
   const cartTotal = cartItems.reduce((s, m) => s + m.price * cart[m.id], 0);
   return (
@@ -41,7 +41,8 @@ export default function WaiterScreen({ menu, sections, cart, table, filter, onFi
           <div key={m.id}>{cart[m.id]} x {m.name} = Rs {cart[m.id] * m.price}</div>
         ))}
         <p className="big">Total: Rs {cartTotal}</p>
-        <button className="place" onClick={onPlace}>Place order</button>
+        <button className="place" onClick={onPlace} disabled={offline}>Place order</button>
+        {offline && <p style={{ color: "#b5371c" }}>Waiting for the server before this order can be sent. Your cart is kept.</p>}
       </div>
     </div>
   );

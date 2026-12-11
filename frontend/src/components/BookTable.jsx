@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { API, json } from "../api.js";
+import { safeJson } from "../net.js";
 
 const RESTAURANT_PHONE = import.meta.env.VITE_RESTAURANT_PHONE || "9000000000";
 
@@ -17,30 +18,27 @@ export default function BookTable({ onBack }) {
   const findBooking = async () => {
     setFindMsg("");
     setFound(null);
-    const res = await fetch(API + "/reservations/lookup", {
+    const { ok, data, error } = await safeJson(API + "/reservations/lookup", {
       method: "POST",
       headers: json,
       body: JSON.stringify({ phone: findPhone }),
     });
-    const data = await res.json();
-    if (!res.ok) { setFindMsg(data.error); return; }
+    if (!ok) { setFindMsg(error); return; }
     setFound(data);
   };
   const cancelBooking = async () => {
-    const res = await fetch(API + "/reservations/" + found.id + "/cancel", {
+    const { ok, error } = await safeJson(API + "/reservations/" + found.id + "/cancel", {
       method: "POST",
       headers: json,
       body: JSON.stringify({ phone: findPhone }),
     });
-    const data = await res.json();
-    if (!res.ok) { setFindMsg(data.error); return; }
+    if (!ok) { setFindMsg(error); return; }
     setFound(null);
     setFindMsg("Your booking is cancelled. Thank you for telling us.");
   };
   const loadSlots = async () => {
-    const res = await fetch(API + "/reservations/slots?guests=" + guests);
-    const data = await res.json();
-    setInfo(res.ok ? data : null);
+    const { ok, data } = await safeJson(API + "/reservations/slots?guests=" + guests);
+    setInfo(ok ? data : null);
   };
   useEffect(() => {
     setTime("");
@@ -50,13 +48,12 @@ export default function BookTable({ onBack }) {
     setError("");
     if (!name.trim()) { setError("Please enter your name"); return; }
     if (!time) { setError("Please pick a time"); return; }
-    const res = await fetch(API + "/reservations", {
+    const { ok, data, error } = await safeJson(API + "/reservations", {
       method: "POST",
       headers: json,
       body: JSON.stringify({ name, phone, guests: Number(guests), time }),
     });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error); loadSlots(); return; }
+    if (!ok) { setError(error); loadSlots(); return; }
     setDone(data);
   };
   const box = { maxWidth: 360, margin: "40px auto", padding: 12, fontFamily: "system-ui, sans-serif" };

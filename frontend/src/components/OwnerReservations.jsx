@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { API, json } from "../api.js";
+import { safeJson } from "../net.js";
 
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
@@ -8,8 +9,8 @@ export default function OwnerReservations({ token }) {
   const [date, setDate] = useState(todayIST());
   const headers = { ...json, Authorization: "Bearer " + token };
   const load = async () => {
-    const res = await fetch(API + "/reservations?date=" + date, { headers });
-    if (res.ok) setRows(await res.json());
+    const { ok, data } = await safeJson(API + "/reservations?date=" + date, { headers });
+    if (ok) setRows(data);
   };
   useEffect(() => {
     load();
@@ -17,12 +18,12 @@ export default function OwnerReservations({ token }) {
     return () => clearInterval(t);
   }, [token, date]);
   const act = async (id, action) => {
-    const res = await fetch(API + "/reservations/" + id, {
+    const { ok, error } = await safeJson(API + "/reservations/" + id, {
       method: "PATCH",
       headers,
       body: JSON.stringify({ action }),
     });
-    if (!res.ok) alert((await res.json()).error);
+    if (!ok) alert(error);
     load();
   };
   const colour = { booked: "#fb8c00", overdue: "#e53935", arrived: "#2e7d32", cancelled: "#999999" };
