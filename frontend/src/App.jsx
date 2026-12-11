@@ -60,6 +60,7 @@ export default function App() {
   const [sales, setSales] = useState(null);
   const [booking, setBooking] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   const login = async () => {
     const { ok, data, error } = await safeJson(API + "/login", { method: "POST", headers: json, body: JSON.stringify({ username, password }) });
@@ -73,6 +74,7 @@ export default function App() {
     setOrders([]);
     setBills({});
     setSales(null);
+    setLoaded(false);
   };
 
   const authHeaders = { ...json, Authorization: "Bearer " + token };
@@ -86,6 +88,7 @@ export default function App() {
       if (role === "owner") setBills(await get("/bills"));
       if (role === "owner") setAllMenu(await get("/menu/all"));
       if (role === "owner") setSales(await get("/sales/daily?date=" + salesDate));
+      setLoaded(true);
     } catch {
       // The banner already says the server is unreachable, and the last good data stays on screen.
     }
@@ -180,20 +183,21 @@ export default function App() {
           onTable={setTable}
           onPlace={placeOrder}
           offline={offline}
+          loaded={loaded}
         />
       )}
 
-      {role === "chef" && <KitchenScreen orders={orders} onStatus={setStatus} />}
+      {role === "chef" && <KitchenScreen orders={orders} onStatus={setStatus} loaded={loaded} />}
 
       {role === "accountant" && <BillScreen token={token} offline={offline} />}{role === "owner" && (
         <div>
-          <OwnerOrders orders={orders} />
-          <OwnerSales bills={bills} sales={sales} salesDate={salesDate} onDateChange={setSalesDate} />
+          <OwnerOrders orders={orders} loaded={loaded} />
+          <OwnerSales bills={bills} sales={sales} salesDate={salesDate} onDateChange={setSalesDate} loaded={loaded} />
           <h2>Table reservations</h2>
           <OwnerReservations token={token} />
           <h2>Dining tables</h2>
           <OwnerTables token={token} />
-          <ManageMenu token={token} sections={sections} allMenu={allMenu} onReload={load} />
+          <ManageMenu token={token} sections={sections} allMenu={allMenu} onReload={load} loaded={loaded} />
         </div>
       )}
     </div>

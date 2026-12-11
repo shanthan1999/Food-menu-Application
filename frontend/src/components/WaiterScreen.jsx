@@ -1,8 +1,11 @@
+import Loading from "./Loading.jsx";
+
 const dot = (c) => (c === "veg" ? "🟢" : "🔴");
 
-export default function WaiterScreen({ menu, sections, cart, table, filter, onFilter, onQty, onTable, onPlace, offline }) {
+export default function WaiterScreen({ menu, sections, cart, table, filter, onFilter, onQty, onTable, onPlace, offline, loaded }) {
   const cartItems = menu.filter((m) => cart[m.id] > 0);
   const cartTotal = cartItems.reduce((s, m) => s + m.price * cart[m.id], 0);
+  if (!loaded) return <Loading />;
   return (
     <div className="layout">
       <div className="menu">

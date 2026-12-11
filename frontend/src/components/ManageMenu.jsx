@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { API, json } from "../api.js";
 import { safeJson } from "../net.js";
+import Loading from "./Loading.jsx";
 
 const dot = (c) => (c === "veg" ? "🟢" : "🔴");
 
-export default function ManageMenu({ token, sections, allMenu, onReload }) {
+export default function ManageMenu({ token, sections, allMenu, onReload, loaded }) {
   const [newSection, setNewSection] = useState("");
   const [dish, setDish] = useState({ name: "", type: "Starters", category: "veg", price: "" });
   const [editing, setEditing] = useState(null);
@@ -38,6 +39,7 @@ export default function ManageMenu({ token, sections, allMenu, onReload }) {
   const removeDish = (m) => {
     if (confirm("Remove " + m.name + " for good? (Use Sold out to hide it for today.)")) menuCall("/menu/" + m.id, "DELETE");
   };
+  if (!loaded) return <Loading />;
   return (
     <div>
       <h2>Manage menu</h2>
@@ -61,6 +63,7 @@ export default function ManageMenu({ token, sections, allMenu, onReload }) {
         <input type="number" placeholder="Price" value={dish.price} onChange={(e) => setDish({ ...dish, price: e.target.value })} style={{ width: 80 }} />{" "}
         <button onClick={addDish}>Add dish</button>
       </div>
+      {allMenu.length === 0 && <p style={{ color: "#777" }}>No dishes yet. Add the first one above.</p>}
       {allMenu.map((m) => (
         <div key={m.id} className="order">
           {editing && editing.id === m.id ? (

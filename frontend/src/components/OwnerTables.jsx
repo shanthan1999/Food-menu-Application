@@ -1,16 +1,19 @@
 import { useState, useEffect } from "react";
 import { API, json } from "../api.js";
 import { safeJson } from "../net.js";
+import Loading from "./Loading.jsx";
 
 export default function OwnerTables({ token }) {
   const [tables, setTables] = useState([]);
   const [number, setNumber] = useState("");
   const [seats, setSeats] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const headers = { ...json, Authorization: "Bearer " + token };
   const load = async () => {
     const { ok, data } = await safeJson(API + "/tables", { headers });
     if (ok) setTables(data);
+    setLoading(false);
   };
   useEffect(() => {
     load();
@@ -33,6 +36,7 @@ export default function OwnerTables({ token }) {
     if (!ok) alert(error);
     load();
   };
+  if (loading) return <Loading />;
   return (
     <div>
       <div className="order">
@@ -42,6 +46,7 @@ export default function OwnerTables({ token }) {
         <button onClick={add}>Add table</button>
         {error && <p style={{ color: "red" }}>{error}</p>}
       </div>
+      {tables.length === 0 && <p style={{ color: "#777" }}>No dining tables yet. Add the first one above.</p>}
       {tables.map((t) => (
         <div key={t.id} className="order">
           <b>Table {t.number}</b> · {t.seats} seats

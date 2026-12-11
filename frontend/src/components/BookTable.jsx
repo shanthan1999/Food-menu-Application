@@ -15,6 +15,7 @@ export default function BookTable({ onBack }) {
   const [findPhone, setFindPhone] = useState("");
   const [found, setFound] = useState(null);
   const [findMsg, setFindMsg] = useState("");
+  const [slotsLoading, setSlotsLoading] = useState(true);
   const findBooking = async () => {
     setFindMsg("");
     setFound(null);
@@ -39,6 +40,7 @@ export default function BookTable({ onBack }) {
   const loadSlots = async () => {
     const { ok, data } = await safeJson(API + "/reservations/slots?guests=" + guests);
     setInfo(ok ? data : null);
+    setSlotsLoading(false);
   };
   useEffect(() => {
     setTime("");
@@ -74,6 +76,7 @@ export default function BookTable({ onBack }) {
   return (
     <div style={box}>
       <h1>Book a table</h1>
+      {slotsLoading && <p style={{ color: "#777" }}>Loading...</p>}
       {info && !info.open && <p style={{ color: "red" }}>{info.message}</p>}
       {info && info.open && (
         <div>

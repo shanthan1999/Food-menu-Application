@@ -1,16 +1,19 @@
 import { useState, useEffect } from "react";
 import { API, json } from "../api.js";
 import { safeJson } from "../net.js";
+import Loading from "./Loading.jsx";
 
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 
 export default function OwnerReservations({ token }) {
   const [rows, setRows] = useState([]);
   const [date, setDate] = useState(todayIST());
+  const [loading, setLoading] = useState(true);
   const headers = { ...json, Authorization: "Bearer " + token };
   const load = async () => {
     const { ok, data } = await safeJson(API + "/reservations?date=" + date, { headers });
     if (ok) setRows(data);
+    setLoading(false);
   };
   useEffect(() => {
     load();
@@ -27,6 +30,7 @@ export default function OwnerReservations({ token }) {
     load();
   };
   const colour = { booked: "#fb8c00", overdue: "#e53935", arrived: "#2e7d32", cancelled: "#999999" };
+  if (loading) return <Loading />;
   return (
     <div>
       <div className="order">

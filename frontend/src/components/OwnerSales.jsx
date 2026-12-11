@@ -1,8 +1,11 @@
+import Loading from "./Loading.jsx";
+
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 
-export default function OwnerSales({ bills, sales, salesDate, onDateChange }) {
+export default function OwnerSales({ bills, sales, salesDate, onDateChange, loaded }) {
   const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
+  if (!loaded) return <Loading />;
   return (
     <div>
       <h2>Sales per table</h2>

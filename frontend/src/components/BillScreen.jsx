@@ -7,6 +7,7 @@ const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Ko
 export default function BillScreen({ token, offline }) {
   const [billTable, setBillTable] = useState("");
   const [tableBill, setTableBill] = useState(null);
+  const [busy, setBusy] = useState(false);
   const authHeaders = { ...json, Authorization: "Bearer " + token };
   const printBill = () => {
     if (!tableBill) return;
@@ -38,14 +39,16 @@ export default function BillScreen({ token, offline }) {
         onChange={(e) => setBillTable(e.target.value)}
       />
       <button
-        disabled={offline}
+        disabled={offline || busy}
         onClick={async () => {
+          setBusy(true);
           const { ok, data, error } = await safeJson(API + "/bills/" + billTable, { headers: authHeaders });
+          setBusy(false);
           if (ok) setTableBill(data);
           else alert(error);
         }}
       >
-        Get bill
+        {busy ? "Loading..." : "Get bill"}
       </button>
       {tableBill && (
         <div className="order">
