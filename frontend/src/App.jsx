@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 
-const API = import.meta.env.VITE_API_URL || "https://didactic-doodle-69wj7x75rqw7hq7j-5000.app.github.dev";
-const json = { "Content-Type": "application/json" };
+import OwnerTables from "./components/OwnerTables.jsx";
+import { API, json } from "./api.js";
 const RESTAURANT_PHONE = import.meta.env.VITE_RESTAURANT_PHONE || "9000000000";
 const defaultSections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -30,60 +30,6 @@ const css = `
   .act button { margin-right: 8px; padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; background: #333; color: white; }
   .big { font-size: 22px; font-weight: bold; }
 `;
-
-function OwnerTables({ token }) {
-  const [tables, setTables] = useState([]);
-  const [number, setNumber] = useState("");
-  const [seats, setSeats] = useState("");
-  const [error, setError] = useState("");
-  const headers = { ...json, Authorization: "Bearer " + token };
-  const load = async () => {
-    const res = await fetch(API + "/tables", { headers });
-    if (res.ok) setTables(await res.json());
-  };
-  useEffect(() => {
-    load();
-  }, [token]);
-  const add = async () => {
-    const res = await fetch(API + "/tables", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ number: Number(number), seats: Number(seats) }),
-    });
-    const data = await res.json();
-    if (!res.ok) { setError(data.error); return; }
-    setError("");
-    setNumber("");
-    setSeats("");
-    load();
-  };
-  const remove = async (t) => {
-    if (!confirm("Remove table " + t.number + "?")) return;
-    const res = await fetch(API + "/tables/" + t.id, { method: "DELETE", headers });
-    const data = await res.json();
-    if (!res.ok) alert(data.error);
-    load();
-  };
-  return (
-    <div>
-      <div className="order">
-        <b>Add a table</b><br />
-        <input type="number" placeholder="Table no" value={number} onChange={(e) => setNumber(e.target.value)} style={{ width: 80 }} />{" "}
-        <input type="number" placeholder="Seats (2 to 20)" value={seats} onChange={(e) => setSeats(e.target.value)} style={{ width: 120 }} />{" "}
-        <button onClick={add}>Add table</button>
-        {error && <p style={{ color: "red" }}>{error}</p>}
-      </div>
-      {tables.map((t) => (
-        <div key={t.id} className="order">
-          <b>Table {t.number}</b> · {t.seats} seats
-          <div className="act" style={{ marginTop: 8 }}>
-            <button onClick={() => remove(t)}>Remove</button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function OwnerReservations({ token }) {
   const [rows, setRows] = useState([]);
