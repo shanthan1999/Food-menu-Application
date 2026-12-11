@@ -101,16 +101,22 @@ app.get("/menu/all", allow("owner"), (req, res) => {
 const PORT = Number(process.env.PORT) || 5000;
 app.listen(PORT, () => console.log("Server running on port " + PORT));
 // Waiter places an order: { table: 3, items: [{ id: 1, qty: 2 }] }
+const ORDER_STATUSES = ["placed", "cooking", "ready"];
 app.post("/orders", allow("waiter"), (req, res) => {
   const { table, items } = req.body;
   if (!Number.isInteger(Number(table)) || Number(table) < 1) return res.status(400).json({ error: "Invalid table number" });
+  if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ error: "An order needs at least one dish" });
   let total = 0;
   const lines = [];
   for (const it of items) {
-    const dish = db.prepare("SELECT * FROM menu WHERE id = ?").get(it.id);
+    const id = Number(it && it.id);
+    const qty = Number(it && it.qty);
+    if (!Number.isInteger(id)) return res.status(400).json({ error: "Invalid dish in the order" });
+    if (!Number.isInteger(qty) || qty < 1) return res.status(400).json({ error: "Quantity must be a whole number, 1 or more" });
+    const dish = db.prepare("SELECT * FROM menu WHERE id = ?").get(id);
     if (!dish || dish.hidden) return res.status(400).json({ error: "Dish not available" });
-    total += dish.price * it.qty;
-    lines.push({ name: dish.name, qty: it.qty, price: dish.price });
+    total += dish.price * qty;
+    lines.push({ name: dish.name, qty, price: dish.price });
   }
   const result = db.prepare("INSERT INTO orders (tbl, items, total, status, created_at) VALUES (?, ?, ?, ?, ?)").run(String(table), JSON.stringify(lines), total, "placed", new Date().toISOString());
 res.json({ id: Number(result.lastInsertRowid), table, items: lines, total, status: "placed" });
@@ -132,9 +138,10 @@ res.json(withNumbers(rows));
 // Chef updates status: placed -> cooking -> ready
 app.patch("/orders/:id", allow("chef"), (req, res) => {
   const id = Number(req.params.id);
-const result = db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(req.body.status, id);
-if (result.changes === 0) return res.status(404).json({ error: "Order not found" });
-res.json({ id, status: req.body.status });
+  if (!ORDER_STATUSES.includes(req.body.status)) return res.status(400).json({ error: "Status must be one of " + ORDER_STATUSES.join(", ") });
+  const result = db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(req.body.status, id);
+  if (result.changes === 0) return res.status(404).json({ error: "Order not found" });
+  res.json({ id, status: req.body.status });
 });
 
 // Owner sees the bill for each table

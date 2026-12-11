@@ -95,3 +95,47 @@ test("only the right roles can reach a route", async () => {
   const anon = await api("GET", "/bills", null, null);
   assert.strictEqual(anon.status, 401);
 });
+test("a quantity of zero, a negative quantity or a fractional quantity is refused", async () => {
+  const waiter = await login("waiter", "waiter123");
+  for (const qty of [0, -5, 1.5, "abc", "", null, undefined]) {
+    const r = await api("POST", "/orders", { table: 5, items: [{ id: 1, qty }] }, waiter);
+    assert.strictEqual(r.status, 400, "qty " + JSON.stringify(qty) + " should be rejected");
+  }
+});
+
+test("an empty cart, a missing items list or items that are not a list is refused", async () => {
+  const waiter = await login("waiter", "waiter123");
+  const bodies = [{ table: 5, items: [] }, { table: 5 }, { table: 5, items: "abc" }, { table: 5, items: {} }];
+  for (const body of bodies) {
+    const r = await api("POST", "/orders", body, waiter);
+    assert.strictEqual(r.status, 400, JSON.stringify(body) + " should be rejected");
+  }
+});
+
+test("a quantity sent as a numeric string is stored as a number, so sales totals stay numbers", async () => {
+  const waiter = await login("waiter", "waiter123");
+  const owner = await login("owner", "owner123");
+  const r = await api("POST", "/orders", { table: 6, items: [{ id: 1, qty: "3" }] }, waiter);
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.data.total, 600);
+  assert.strictEqual(r.data.items[0].qty, 3);
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const sales = await api("GET", "/sales/daily?date=" + today, null, owner);
+  const dish = sales.data.dishes.find((d) => d.name === "Paneer Tikka");
+  assert.strictEqual(dish.qty, 3);
+  assert.strictEqual(dish.amount, 600);
+});
+
+test("an order status outside placed, cooking and ready is refused", async () => {
+  const waiter = await login("waiter", "waiter123");
+  const chef = await login("chef", "chef123");
+  const order = await api("POST", "/orders", { table: 7, items: [{ id: 2, qty: 1 }] }, waiter);
+  const id = order.data.id;
+  for (const status of ["banana", "", null, "READY", 5]) {
+    const r = await api("PATCH", "/orders/" + id, { status }, chef);
+    assert.strictEqual(r.status, 400, "status " + JSON.stringify(status) + " should be rejected");
+  }
+  const good = await api("PATCH", "/orders/" + id, { status: "cooking" }, chef);
+  assert.strictEqual(good.status, 200);
+  assert.strictEqual(good.data.status, "cooking");
+});
