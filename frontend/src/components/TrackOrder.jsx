@@ -37,7 +37,7 @@ export default function TrackOrder({ onBack }) {
     const t = setInterval(async () => {
       const r = await ask(asked);
       if (r.ok) setOrder(r.data);
-    }, 5000);
+    }, 20000);
     return () => clearInterval(t);
   }, [asked, order]);
 
@@ -67,7 +67,7 @@ export default function TrackOrder({ onBack }) {
           {order.status === "ready" ? (
             <p>Your food is ready. Enjoy your meal.</p>
           ) : (
-            <p>This page updates by itself every few seconds, so you can leave it open.</p>
+            <p>This page updates by itself every 20 seconds, so you can leave it open.</p>
           )}
           <p>Placed at {fmt(order.placedAt)}</p>
           {order.items.map((i, k) => <div key={k}>{i.qty} x {i.name}</div>)}
