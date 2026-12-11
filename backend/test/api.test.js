@@ -139,3 +139,41 @@ test("an order status outside placed, cooking and ready is refused", async () =>
   assert.strictEqual(good.status, 200);
   assert.strictEqual(good.data.status, "cooking");
 });
+
+test("five wrong passwords lock that name out, and the sixth try is refused even with the right password", async () => {
+  for (let i = 0; i < 5; i++) {
+    const r = await api("POST", "/login", { username: "owner", password: "nope" });
+    assert.strictEqual(r.status, 401, "attempt " + (i + 1) + " should still be a plain refusal");
+    assert.strictEqual(r.data.error, "Wrong username or password");
+  }
+  const sixth = await api("POST", "/login", { username: "owner", password: "nope" });
+  assert.strictEqual(sixth.status, 429);
+  assert.match(sixth.data.error, /Too many attempts/);
+  const withRightPassword = await api("POST", "/login", { username: "owner", password: "owner123" });
+  assert.strictEqual(withRightPassword.status, 429);
+});
+
+test("a correct login still works before the limit is reached", async () => {
+  const first = await api("POST", "/login", { username: "accountant", password: "nope" });
+  assert.strictEqual(first.status, 401);
+  const second = await api("POST", "/login", { username: "accountant", password: "nope" });
+  assert.strictEqual(second.status, 401);
+  const good = await api("POST", "/login", { username: "accountant", password: "acc123" });
+  assert.strictEqual(good.status, 200);
+  assert.ok(good.data.token);
+});
+
+test("a successful login clears the failures counted so far", async () => {
+  for (let i = 0; i < 4; i++) {
+    const r = await api("POST", "/login", { username: "chef", password: "nope" });
+    assert.strictEqual(r.status, 401);
+  }
+  const good = await api("POST", "/login", { username: "chef", password: "chef123" });
+  assert.strictEqual(good.status, 200);
+  for (let i = 0; i < 4; i++) {
+    const r = await api("POST", "/login", { username: "chef", password: "nope" });
+    assert.strictEqual(r.status, 401, "after a success the counter starts again, so attempt " + (i + 1) + " must not be 429");
+  }
+  const stillOk = await api("POST", "/login", { username: "chef", password: "chef123" });
+  assert.strictEqual(stillOk.status, 200);
+});

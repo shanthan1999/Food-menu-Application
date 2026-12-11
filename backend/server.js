@@ -152,12 +152,46 @@ rows.forEach((r) => { bills[r.tbl] = r.t; });
   res.json(bills);
 });
 
+// ---------- login rate limit: 5 failures in 15 minutes, keyed on IP plus username ----------
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 5;
+const loginFailures = new Map();
+
+function failureKey(req, username) {
+  return (req.ip || "unknown") + "|" + String(username || "");
+}
+
+// Drops failures older than the window and forgets keys with nothing left in it
+function recentFailures(key, now) {
+  const times = (loginFailures.get(key) || []).filter((t) => now - t < LOGIN_WINDOW_MS);
+  if (times.length) loginFailures.set(key, times);
+  else loginFailures.delete(key);
+  return times;
+}
+
+// Keeps the map from growing without bound when many names are tried once each
+function sweepFailures(now) {
+  if (loginFailures.size < 500) return;
+  for (const key of loginFailures.keys()) recentFailures(key, now);
+}
+
 app.post("/login", (req, res) => {
   const { username, password } = req.body;
+  const now = Date.now();
+  const key = failureKey(req, username);
+  const failures = recentFailures(key, now);
+  if (failures.length >= LOGIN_MAX_FAILURES) {
+    const minutes = Math.max(1, Math.ceil((LOGIN_WINDOW_MS - (now - failures[0])) / 60000));
+    return res.status(429).json({ error: "Too many attempts. Try again in " + minutes + " minutes." });
+  }
   const user = db.prepare("SELECT * FROM users WHERE username = ?").get(String(username || ""));
   if (!user || !checkPassword(String(password || ""), user.salt, user.password_hash)) {
+    failures.push(now);
+    loginFailures.set(key, failures);
+    sweepFailures(now);
     return res.status(401).json({ error: "Wrong username or password" });
   }
+  loginFailures.delete(key);
   const token = crypto.randomUUID();
   db.prepare("INSERT INTO sessions (token, role, created_at) VALUES (?, ?, ?)").run(token, user.role, new Date().toISOString());
   res.json({ token, role: user.role });
