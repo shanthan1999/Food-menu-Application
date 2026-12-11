@@ -9,6 +9,7 @@ import OwnerReservations from "./components/OwnerReservations.jsx";
 import OwnerTables from "./components/OwnerTables.jsx";
 import ManageMenu from "./components/ManageMenu.jsx";
 import BookTable from "./components/BookTable.jsx";
+import TrackOrder from "./components/TrackOrder.jsx";
 import { API, json } from "./api.js";
 import { apiFetch, safeJson, onConnectionChange } from "./net.js";
 
@@ -59,6 +60,7 @@ export default function App() {
   const [salesDate, setSalesDate] = useState(todayIST());
   const [sales, setSales] = useState(null);
   const [booking, setBooking] = useState(false);
+  const [tracking, setTracking] = useState(false);
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -128,6 +130,7 @@ export default function App() {
   };
 
   if (!role && booking) return <BookTable onBack={() => setBooking(false)} />;
+  if (!role && tracking) return <TrackOrder onBack={() => setTracking(false)} />;
   if (!role) {
     return (
       <div style={{ maxWidth: 320, margin: "80px auto", textAlign: "center" }}>
@@ -154,6 +157,7 @@ export default function App() {
         </div>
         <button onClick={login} style={{ padding: "8px 24px" }}>Login</button>
         <div style={{ marginTop: 16 }}><button onClick={() => setBooking(true)}>Book a table</button></div>
+        <div style={{ marginTop: 8 }}><button onClick={() => setTracking(true)}>Track your order</button></div>
         {loginError && <p style={{ color: "red" }}>{loginError}</p>}
       </div>
     );

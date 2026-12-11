@@ -177,3 +177,44 @@ test("a successful login clears the failures counted so far", async () => {
   const stillOk = await api("POST", "/login", { username: "chef", password: "chef123" });
   assert.strictEqual(stillOk.status, 200);
 });
+
+test("a diner can check their order with the table and order number, and sees only what they need", async () => {
+  const waiter = await login("waiter", "waiter123");
+  await api("POST", "/orders", { table: 9, items: [{ id: 1, qty: 2 }] }, waiter);
+  const r = await api("GET", "/orders/status?table=9&order=1");
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.data.status, "placed");
+  assert.strictEqual(r.data.orderNo, 1);
+  assert.strictEqual(r.data.table, "9");
+  assert.ok(r.data.placedAt);
+  assert.deepStrictEqual(r.data.items, [{ name: "Paneer Tikka", qty: 2 }]);
+  assert.strictEqual(r.data.total, undefined);
+  assert.strictEqual(r.data.id, undefined);
+});
+
+test("the status follows the chef from placed to cooking to ready", async () => {
+  const waiter = await login("waiter", "waiter123");
+  const chef = await login("chef", "chef123");
+  const placed = await api("POST", "/orders", { table: 11, items: [{ id: 5, qty: 1 }] }, waiter);
+  const cooking = await api("PATCH", "/orders/" + placed.data.id, { status: "cooking" }, chef);
+  assert.strictEqual(cooking.status, 200);
+  const seen = await api("GET", "/orders/status?table=11&order=1");
+  assert.strictEqual(seen.data.status, "cooking");
+  await api("PATCH", "/orders/" + placed.data.id, { status: "ready" }, chef);
+  const ready = await api("GET", "/orders/status?table=11&order=1");
+  assert.strictEqual(ready.data.status, "ready");
+});
+
+test("a wrong table, an unknown order number and rubbish input all get the same plain 404", async () => {
+  const waiter = await login("waiter", "waiter123");
+  await api("POST", "/orders", { table: 12, items: [{ id: 2, qty: 1 }] }, waiter);
+  const wrongTable = await api("GET", "/orders/status?table=13&order=1");
+  const unknownOrder = await api("GET", "/orders/status?table=12&order=99");
+  const noTable = await api("GET", "/orders/status?order=1");
+  const noOrder = await api("GET", "/orders/status?table=12");
+  const rubbish = await api("GET", "/orders/status?table=abc&order=x");
+  for (const r of [wrongTable, unknownOrder, noTable, noOrder, rubbish]) {
+    assert.strictEqual(r.status, 404);
+    assert.deepStrictEqual(r.data, { error: "No order found for that table and order number" });
+  }
+});

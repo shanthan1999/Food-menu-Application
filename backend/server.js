@@ -135,6 +135,25 @@ app.get("/orders", allow("chef", "owner"), (req, res) => {
 res.json(withNumbers(rows));
 });
 
+// A diner with no account checks one order with the table number and the order number they were given.
+// Both are needed, so an id alone cannot be walked through, and a wrong pair gets the same answer as a missing one.
+const NO_ORDER = { error: "No order found for that table and order number" };
+app.get("/orders/status", (req, res) => {
+  const table = String(req.query.table || "").trim();
+  const orderNo = Number(req.query.order);
+  if (!/^\d+$/.test(table) || !Number.isInteger(orderNo) || orderNo < 1) return res.status(404).json(NO_ORDER);
+  const rows = db.prepare("SELECT * FROM orders WHERE tbl = ? AND paid = 0 ORDER BY id ASC").all(table);
+  const order = withNumbers(rows).find((o) => o.orderNo === orderNo);
+  if (!order) return res.status(404).json(NO_ORDER);
+  res.json({
+    table: order.table,
+    orderNo: order.orderNo,
+    status: order.status,
+    placedAt: order.createdAt,
+    items: order.items.map((i) => ({ name: i.name, qty: i.qty })),
+  });
+});
+
 // Chef updates status: placed -> cooking -> ready
 app.patch("/orders/:id", allow("chef"), (req, res) => {
   const id = Number(req.params.id);
