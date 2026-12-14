@@ -54,6 +54,8 @@ export default function App() {
   const [sections, setSections] = useState(defaultSections);
   const [orders, setOrders] = useState([]);
   const [ready, setReady] = useState([]);
+  const [serviceTables, setServiceTables] = useState([]);
+  const [billRequests, setBillRequests] = useState([]);
   const [bills, setBills] = useState({});
   const [filter, setFilter] = useState("all");
   const [table, setTable] = useState(1);
@@ -77,6 +79,8 @@ export default function App() {
     setRole(null);
     setOrders([]);
     setReady([]);
+    setServiceTables([]);
+    setBillRequests([]);
     setBills({});
     setSales(null);
     setLoaded(false);
@@ -89,6 +93,8 @@ export default function App() {
       const get = async (path) => (await apiFetch(API + path, { headers: authHeaders })).json();
       if (role === "waiter") setMenu(await get("/menu"));
       if (role === "waiter") setReady(await get("/orders/ready"));
+      if (role === "waiter") setServiceTables(await get("/service/tables"));
+      if (role === "accountant") setBillRequests(await get("/bill-requests"));
       if (role === "waiter" || role === "owner") setSections(await get("/sections"));
       if (role === "chef" || role === "owner") setOrders(await get("/orders"));
       if (role === "owner") setBills(await get("/bills"));
@@ -129,6 +135,19 @@ export default function App() {
 
   const setStatus = async (id, status) => {
     const { ok, error } = await safeJson(API + "/orders/" + id, { method: "PATCH", headers: authHeaders, body: JSON.stringify({ status }) });
+    if (!ok) alert(error);
+    load();
+  };
+
+  // The guests have finished: hand the table's bill to the accountant
+  const sendBill = async (t) => {
+    const { ok, error } = await safeJson(API + "/bill-requests", { method: "POST", headers: authHeaders, body: JSON.stringify({ table: Number(t) }) });
+    if (!ok) alert(error);
+    load();
+  };
+
+  const cancelBill = async (t) => {
+    const { ok, error } = await safeJson(API + "/bill-requests/" + t, { method: "DELETE", headers: authHeaders });
     if (!ok) alert(error);
     load();
   };
@@ -185,7 +204,10 @@ export default function App() {
           sections={sections}
           cart={cart}
           ready={ready}
+          tables={serviceTables}
           onStatus={setStatus}
+          onSendBill={sendBill}
+          onCancelBill={cancelBill}
           table={table}
           filter={filter}
           onFilter={setFilter}
@@ -199,7 +221,7 @@ export default function App() {
 
       {role === "chef" && <KitchenScreen orders={orders} onStatus={setStatus} loaded={loaded} />}
 
-      {role === "accountant" && <BillScreen token={token} offline={offline} />}{role === "owner" && (
+      {role === "accountant" && <BillScreen token={token} waiting={billRequests} onReload={load} offline={offline} />}{role === "owner" && (
         <div>
           <OwnerOrders orders={orders} loaded={loaded} />
           <OwnerSales token={token} bills={bills} sales={sales} salesDate={salesDate} onDateChange={setSalesDate} loaded={loaded} />

@@ -246,9 +246,75 @@ app.get("/bills/:table", allow("accountant", "owner"), (req, res) => {
   res.json({ table: req.params.table, orders, total });
 });
 
+// ---------- The waiter sends the table bill to the accountant ----------
+db.exec("CREATE TABLE IF NOT EXISTS bill_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT, requested_at TEXT, status TEXT, settled_at TEXT)");
+// One waiting bill per table, so a double tap cannot queue the same table twice
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS one_waiting_bill ON bill_requests (tbl) WHERE status = 'waiting'");
+
+const unpaidOrders = (table) => db.prepare("SELECT * FROM orders WHERE tbl = ? AND paid = 0 ORDER BY id ASC").all(table);
+const waitingBill = (table) => db.prepare("SELECT * FROM bill_requests WHERE tbl = ? AND status = 'waiting'").get(table);
+
 app.post("/bills/:table/pay", allow("accountant", "owner"), (req, res) => {
-  const result = db.prepare("UPDATE orders SET paid = 1, paid_at = ? WHERE tbl = ? AND paid = 0").run(new Date().toISOString(), req.params.table);
+  const now = new Date().toISOString();
+  const result = db.prepare("UPDATE orders SET paid = 1, paid_at = ? WHERE tbl = ? AND paid = 0").run(now, req.params.table);
+  // Paying the bill takes it off the accountant's waiting list too
+  db.prepare("UPDATE bill_requests SET status = 'settled', settled_at = ? WHERE tbl = ? AND status = 'waiting'").run(now, req.params.table);
   res.json({ table: req.params.table, closed: result.changes });
+});
+
+// The accountant's queue: one row per table whose bill is waiting, with the money on it right now
+function waitingBills() {
+  return db.prepare("SELECT * FROM bill_requests WHERE status = 'waiting' ORDER BY id ASC").all().map((r) => {
+    const orders = withNumbers(unpaidOrders(r.tbl));
+    return {
+      id: r.id,
+      table: r.tbl,
+      requestedAt: r.requested_at,
+      orders: orders.length,
+      total: orders.reduce((sum, o) => sum + o.total, 0),
+      allServed: orders.every((o) => o.status === "served"),
+    };
+  });
+}
+
+// The waiter's own tables: what is still open at each one, and whether its bill has gone to the accountant
+app.get("/service/tables", allow("waiter"), (req, res) => {
+  const byTable = {};
+  withNumbers(db.prepare("SELECT * FROM orders WHERE paid = 0 ORDER BY id ASC").all()).forEach((o) => {
+    const t = byTable[o.table] || (byTable[o.table] = { table: o.table, orders: 0, served: 0, total: 0, billWaiting: false, billRequestedAt: null });
+    t.orders += 1;
+    if (o.status === "served") t.served += 1;
+    t.total += o.total;
+  });
+  const tables = Object.values(byTable).sort((a, b) => Number(a.table) - Number(b.table));
+  tables.forEach((t) => {
+    const waiting = waitingBill(t.table);
+    if (waiting) { t.billWaiting = true; t.billRequestedAt = waiting.requested_at; }
+  });
+  res.json(tables);
+});
+
+// The waiter sends the table bill to the accountant
+app.post("/bill-requests", allow("waiter"), (req, res) => {
+  if (!Number.isInteger(Number(req.body.table)) || Number(req.body.table) < 1) return res.status(400).json({ error: "Invalid table number" });
+  const table = String(Number(req.body.table));
+  if (unpaidOrders(table).length === 0) return res.status(400).json({ error: "There is nothing to bill at table " + table });
+  if (waitingBill(table)) return res.status(409).json({ error: "The bill for table " + table + " is already with the accountant" });
+  const at = new Date().toISOString();
+  const result = db.prepare("INSERT INTO bill_requests (tbl, requested_at, status) VALUES (?, ?, 'waiting')").run(table, at);
+  res.json({ id: Number(result.lastInsertRowid), table, requestedAt: at });
+});
+
+// The waiter can take a bill back if they tapped the wrong table
+app.delete("/bill-requests/:table", allow("waiter"), (req, res) => {
+  const result = db.prepare("DELETE FROM bill_requests WHERE tbl = ? AND status = 'waiting'").run(String(Number(req.params.table)));
+  if (result.changes === 0) return res.status(404).json({ error: "No bill is waiting for that table" });
+  res.json({ table: req.params.table, cancelled: true });
+});
+
+// The accountant's waiting bills, oldest first
+app.get("/bill-requests", allow("accountant", "owner"), (req, res) => {
+  res.json(waitingBills());
 });
 
 const seedSections = ["Starters", "Breads", "Curries", "Biryani", "Desserts", "Drinks"];

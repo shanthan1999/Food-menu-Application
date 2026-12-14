@@ -4,7 +4,7 @@ import { safeJson } from "../net.js";
 
 const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 
-export default function BillScreen({ token, offline }) {
+export default function BillScreen({ token, waiting, onReload, offline }) {
   const [billTable, setBillTable] = useState("");
   const [tableBill, setTableBill] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -29,9 +29,29 @@ export default function BillScreen({ token, offline }) {
     w.document.write(html);
     w.document.close();
   };
+  // Opens the bill a waiter has sent in, or any table typed in below
+  const openBill = async (table) => {
+    setBusy(true);
+    const { ok, data, error } = await safeJson(API + "/bills/" + table, { headers: authHeaders });
+    setBusy(false);
+    if (ok) { setTableBill(data); setBillTable(String(data.table)); }
+    else alert(error);
+  };
   return (
     <div>
-      <h2>Table bill</h2>
+      <h2>Bills waiting</h2>
+      {waiting.length === 0 && <p style={{ color: "#777" }}>Nothing waiting. A bill shows up here as soon as a waiter sends one.</p>}
+      {waiting.map((w) => (
+        <div className="order" key={w.id}>
+          <b>Table {w.table}</b> · Rs {w.total}
+          <div>{w.orders === 1 ? "1 order" : w.orders + " orders"} · sent {fmt(w.requestedAt)}</div>
+          {!w.allServed && <div style={{ color: "#b5371c" }}>Not every order is served yet</div>}
+          <div style={{ marginTop: 8 }}>
+            <button disabled={offline || busy} onClick={() => openBill(w.table)}>Open bill</button>
+          </div>
+        </div>
+      ))}
+      <h2>Look up a table</h2>
       <input
         type="number"
         placeholder="Table number"
@@ -40,13 +60,7 @@ export default function BillScreen({ token, offline }) {
       />
       <button
         disabled={offline || busy}
-        onClick={async () => {
-          setBusy(true);
-          const { ok, data, error } = await safeJson(API + "/bills/" + billTable, { headers: authHeaders });
-          setBusy(false);
-          if (ok) setTableBill(data);
-          else alert(error);
-        }}
+        onClick={() => openBill(billTable)}
       >
         {busy ? "Loading..." : "Get bill"}
       </button>
@@ -70,6 +84,7 @@ export default function BillScreen({ token, offline }) {
                   const { ok, error } = await safeJson(API + "/bills/" + tableBill.table + "/pay", { method: "POST", headers: authHeaders });
                   if (!ok) { alert(error); return; }
                   setTableBill(null);
+                  onReload();
                 }}
               >
                 Mark bill paid

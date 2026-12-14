@@ -3,7 +3,7 @@ import Loading from "./Loading.jsx";
 const dot = (c) => (c === "veg" ? "🟢" : "🔴");
 const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 
-export default function WaiterScreen({ menu, sections, cart, table, filter, onFilter, onQty, onTable, onPlace, ready, onStatus, offline, loaded }) {
+export default function WaiterScreen({ menu, sections, cart, table, filter, onFilter, onQty, onTable, onPlace, ready, tables, onStatus, onSendBill, onCancelBill, offline, loaded }) {
   const cartItems = menu.filter((m) => cart[m.id] > 0);
   const cartTotal = cartItems.reduce((s, m) => s + m.price * cart[m.id], 0);
   if (!loaded) return <Loading />;
@@ -19,6 +19,27 @@ export default function WaiterScreen({ menu, sections, cart, table, filter, onFi
                 <div style={{ color: "#777" }}>{fmt(o.createdAt)}</div>
                 {o.items.map((i, k) => <div key={k}>{i.qty} x {i.name}</div>)}
                 <button className="place" onClick={() => onStatus(o.id, "served")} disabled={offline}>Mark served</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {tables.length > 0 && (
+        <div>
+          <h2>Your tables</h2>
+          <div className="grid">
+            {tables.map((t) => (
+              <div className="card" key={t.table}>
+                <b>Table {t.table}</b> · Rs {t.total}
+                <div style={{ color: "#777" }}>{t.orders === 1 ? "1 order" : t.orders + " orders"} · {t.served} served</div>
+                {t.billWaiting ? (
+                  <div>
+                    <p style={{ color: "#2e7d32" }}>Bill sent to the accountant at {fmt(t.billRequestedAt)}</p>
+                    <button onClick={() => onCancelBill(t.table)} disabled={offline}>Take the bill back</button>
+                  </div>
+                ) : (
+                  <button className="place" onClick={() => onSendBill(t.table)} disabled={offline}>Send bill to accountant</button>
+                )}
               </div>
             ))}
           </div>
