@@ -271,9 +271,8 @@ app.delete("/menu/:id", allow("owner"), (req, res) => {
 });
 
 const istDate = (iso) => new Date(new Date(iso).getTime() + 330 * 60000).toISOString().slice(0, 10);
-app.get("/sales/daily", allow("owner"), (req, res) => {
-  const date = req.query.date || istDate(new Date().toISOString());
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Use date as YYYY-MM-DD" });
+// Everything the daily report shows. The screen and the CSV download both use this, so they always agree.
+function dailySales(date) {
   const rows = db.prepare("SELECT * FROM orders WHERE created_at IS NOT NULL").all().filter((r) => istDate(r.created_at) === date);
   const byDish = {};
   let total = 0;
@@ -287,15 +286,71 @@ app.get("/sales/daily", allow("owner"), (req, res) => {
   });
   const dishes = Object.values(byDish).sort((a, b) => b.amount - a.amount);
   const byTable = {};
-rows.forEach((r) => {
-  const t = byTable[r.tbl] || (byTable[r.tbl] = { table: r.tbl, total: 0, paid: true, orders: [] });
-  t.total += r.total;
-  if (!r.paid) t.paid = false;
-  t.orders.push({ id: r.id, createdAt: r.created_at, paidAt: r.paid_at, total: r.total, paid: !!r.paid });
+  rows.forEach((r) => {
+    const t = byTable[r.tbl] || (byTable[r.tbl] = { table: r.tbl, total: 0, paid: true, orders: [] });
+    t.total += r.total;
+    if (!r.paid) t.paid = false;
+    t.orders.push({ id: r.id, createdAt: r.created_at, paidAt: r.paid_at, total: r.total, paid: !!r.paid });
+  });
+  const tables = Object.values(byTable).sort((a, b) => Number(a.table) - Number(b.table));
+  const undated = db.prepare("SELECT COALESCE(SUM(total), 0) AS t, COUNT(*) AS n FROM orders WHERE created_at IS NULL").get();
+  return { date, orders: rows.length, total, dishes, tables, undated };
+}
+
+function salesDateOrToday(req, res) {
+  const date = req.query.date || istDate(new Date().toISOString());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    res.status(400).json({ error: "Use date as YYYY-MM-DD" });
+    return null;
+  }
+  return date;
+}
+
+app.get("/sales/daily", allow("owner"), (req, res) => {
+  const date = salesDateOrToday(req, res);
+  if (!date) return;
+  res.json(dailySales(date));
 });
-const tables = Object.values(byTable).sort((a, b) => Number(a.table) - Number(b.table));
-const undated = db.prepare("SELECT COALESCE(SUM(total), 0) AS t, COUNT(*) AS n FROM orders WHERE created_at IS NULL").get();
-res.json({ date, orders: rows.length, total, dishes, tables, undated });
+
+// A cell Excel reads as one cell: quoted only when it holds a comma, a quote or a line break
+function csvCell(value) {
+  const s = String(value === null || value === undefined ? "" : value);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+const csvLine = (cells) => cells.map(csvCell).join(",");
+
+// Times in the CSV read the same as on the screens: 9 Dec, 11:41 am (India time)
+const istTime = (iso) => (iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+
+function dailySalesCsv(report) {
+  const lines = [];
+  const add = (...cells) => lines.push(csvLine(cells));
+  add("Spice Garden - daily sales");
+  add("Date", report.date);
+  add("Orders", report.orders);
+  add("Day total (Rs)", report.total);
+  if (report.undated && report.undated.n > 0) add("Undated older orders (Rs)", report.undated.t, "saved before dates were added");
+  lines.push("");
+  add("Dish", "Qty sold", "Amount (Rs)");
+  if (report.dishes.length === 0) add("No sales on this date");
+  report.dishes.forEach((d) => add(d.name, d.qty, d.amount));
+  lines.push("");
+  add("Bills of the day");
+  add("Table", "Status", "Orders", "Amount (Rs)");
+  report.tables.forEach((t) => add(t.table, t.paid ? "PAID" : "OPEN", t.orders.length, t.total));
+  lines.push("");
+  add("Orders of the day");
+  add("Table", "Order time", "Paid time", "Amount (Rs)", "Status");
+  report.tables.forEach((t) => t.orders.forEach((o) => add(t.table, istTime(o.createdAt), istTime(o.paidAt), o.total, o.paid ? "PAID" : "OPEN")));
+  return lines.join("\r\n") + "\r\n";
+}
+
+app.get("/sales/daily.csv", allow("owner"), (req, res) => {
+  const date = salesDateOrToday(req, res);
+  if (!date) return;
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="sales-' + date + '.csv"');
+  res.send(dailySalesCsv(dailySales(date)));
 });
 
 // ---------- Reservations v1 ----------
