@@ -36,6 +36,7 @@ const css = `
   .order.placed { border-color: #e53935; }
   .order.cooking { border-color: #fb8c00; }
   .order.ready { border-color: #2e7d32; }
+  .order.served { border-color: #1565c0; }
   .badge { float: right; padding: 2px 10px; border-radius: 10px; background: #eee; text-transform: capitalize; }
   .act button { margin-right: 8px; padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; background: #333; color: white; }
   .big { font-size: 22px; font-weight: bold; }
@@ -52,6 +53,7 @@ export default function App() {
   const [allMenu, setAllMenu] = useState([]);
   const [sections, setSections] = useState(defaultSections);
   const [orders, setOrders] = useState([]);
+  const [ready, setReady] = useState([]);
   const [bills, setBills] = useState({});
   const [filter, setFilter] = useState("all");
   const [table, setTable] = useState(1);
@@ -74,6 +76,7 @@ export default function App() {
     setToken("");
     setRole(null);
     setOrders([]);
+    setReady([]);
     setBills({});
     setSales(null);
     setLoaded(false);
@@ -85,6 +88,7 @@ export default function App() {
     try {
       const get = async (path) => (await apiFetch(API + path, { headers: authHeaders })).json();
       if (role === "waiter") setMenu(await get("/menu"));
+      if (role === "waiter") setReady(await get("/orders/ready"));
       if (role === "waiter" || role === "owner") setSections(await get("/sections"));
       if (role === "chef" || role === "owner") setOrders(await get("/orders"));
       if (role === "owner") setBills(await get("/bills"));
@@ -180,6 +184,8 @@ export default function App() {
           menu={menu}
           sections={sections}
           cart={cart}
+          ready={ready}
+          onStatus={setStatus}
           table={table}
           filter={filter}
           onFilter={setFilter}

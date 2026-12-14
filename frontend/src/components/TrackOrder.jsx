@@ -3,8 +3,8 @@ import { API } from "../api.js";
 import { safeJson } from "../net.js";
 
 const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
-const labels = { placed: "Placed", cooking: "Cooking", ready: "Ready" };
-const colours = { placed: "#e53935", cooking: "#fb8c00", ready: "#2e7d32" };
+const labels = { placed: "Placed", cooking: "Cooking", ready: "Ready to serve", served: "Served" };
+const colours = { placed: "#e53935", cooking: "#fb8c00", ready: "#2e7d32", served: "#1565c0" };
 
 export default function TrackOrder({ onBack }) {
   const [table, setTable] = useState("");
@@ -33,7 +33,7 @@ export default function TrackOrder({ onBack }) {
   };
 
   useEffect(() => {
-    if (!asked || !order || order.status === "ready") return;
+    if (!asked || !order || order.status === "served") return;
     const t = setInterval(async () => {
       const r = await ask(asked);
       if (r.ok) setOrder(r.data);
@@ -64,8 +64,10 @@ export default function TrackOrder({ onBack }) {
         <div style={card}>
           <b>Table {order.table} · Order {order.orderNo}</b>
           <p style={{ fontSize: 22, fontWeight: "bold", color: colours[order.status] || "#222", margin: "8px 0" }}>{labels[order.status] || order.status}</p>
-          {order.status === "ready" ? (
-            <p>Your food is ready. Enjoy your meal.</p>
+          {order.status === "served" ? (
+            <p>Served. Enjoy your meal.</p>
+          ) : order.status === "ready" ? (
+            <p>Your food is ready. The waiter is bringing it to your table.</p>
           ) : (
             <p>This page updates by itself every 20 seconds, so you can leave it open.</p>
           )}

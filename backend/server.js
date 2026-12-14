@@ -56,6 +56,7 @@ function allow(...roles) {
     const role = sessionRole(token);
     if (!role) return res.status(401).json({ error: "Please log in" });
     if (!roles.includes(role)) return res.status(403).json({ error: "Not allowed for your role" });
+    req.role = role; // the route can then tell a chef from a waiter
     next();
   };
 }
@@ -101,7 +102,12 @@ app.get("/menu/all", allow("owner"), (req, res) => {
 const PORT = Number(process.env.PORT) || 5000;
 app.listen(PORT, () => console.log("Server running on port " + PORT));
 // Waiter places an order: { table: 3, items: [{ id: 1, qty: 2 }] }
-const ORDER_STATUSES = ["placed", "cooking", "ready"];
+const ORDER_STATUSES = ["placed", "cooking", "ready", "served"];
+// The chef cooks, the waiter carries the food. Each role may only make its own step.
+const STATUS_STEPS = {
+  chef: { placed: ["cooking", "ready"], cooking: ["ready"] },
+  waiter: { ready: ["served"] },
+};
 app.post("/orders", allow("waiter"), (req, res) => {
   const { table, items } = req.body;
   if (!Number.isInteger(Number(table)) || Number(table) < 1) return res.status(400).json({ error: "Invalid table number" });
@@ -154,13 +160,30 @@ app.get("/orders/status", (req, res) => {
   });
 });
 
-// Chef updates status: placed -> cooking -> ready
-app.patch("/orders/:id", allow("chef"), (req, res) => {
+// What the waiter has to carry to a table right now, numbered the same way the kitchen numbers them
+app.get("/orders/ready", allow("waiter"), (req, res) => {
+  const rows = db.prepare("SELECT * FROM orders WHERE paid = 0 ORDER BY id ASC").all();
+  res.json(withNumbers(rows).filter((o) => o.status === "ready"));
+});
+
+// Chef updates status: placed -> cooking -> ready. The waiter then marks the order served at the table.
+app.patch("/orders/:id", allow("chef", "waiter"), (req, res) => {
   const id = Number(req.params.id);
-  if (!ORDER_STATUSES.includes(req.body.status)) return res.status(400).json({ error: "Status must be one of " + ORDER_STATUSES.join(", ") });
-  const result = db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(req.body.status, id);
-  if (result.changes === 0) return res.status(404).json({ error: "Order not found" });
-  res.json({ id, status: req.body.status });
+  const status = req.body.status;
+  if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ error: "Status must be one of " + ORDER_STATUSES.join(", ") });
+  const order = db.prepare("SELECT * FROM orders WHERE id = ?").get(id);
+  if (!order) return res.status(404).json({ error: "Order not found" });
+  if (order.paid) return res.status(400).json({ error: "This table's bill is already paid" });
+  const steps = STATUS_STEPS[req.role] || {};
+  if (!Object.values(steps).flat().includes(status)) return res.status(403).json({ error: "The " + req.role + " cannot mark an order " + status });
+  if (!(steps[order.status] || []).includes(status)) {
+    if (order.status === "served") return res.status(400).json({ error: "This order has already been served" });
+    if (status === "served") return res.status(400).json({ error: "Only an order the chef has marked ready can be served" });
+    if (order.status === "ready") return res.status(400).json({ error: "This order is already ready" });
+    return res.status(400).json({ error: "An order that is " + order.status + " cannot be marked " + status });
+  }
+  db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(status, id);
+  res.json({ id, status });
 });
 
 // Owner sees the bill for each table
