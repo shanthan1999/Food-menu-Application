@@ -196,7 +196,7 @@ export default function App() {
       {role === "accountant" && <BillScreen token={token} offline={offline} />}{role === "owner" && (
         <div>
           <OwnerOrders orders={orders} loaded={loaded} />
-          <OwnerSales bills={bills} sales={sales} salesDate={salesDate} onDateChange={setSalesDate} loaded={loaded} />
+          <OwnerSales token={token} bills={bills} sales={sales} salesDate={salesDate} onDateChange={setSalesDate} loaded={loaded} />
           <h2>Table reservations</h2>
           <OwnerReservations token={token} />
           <h2>Dining tables</h2>

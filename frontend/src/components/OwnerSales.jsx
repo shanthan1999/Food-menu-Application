@@ -1,11 +1,36 @@
+import { useState } from "react";
+import { API } from "../api.js";
+import { apiFetch } from "../net.js";
 import Loading from "./Loading.jsx";
 
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 const fmt = (t) => (t ? new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 
-export default function OwnerSales({ bills, sales, salesDate, onDateChange, loaded }) {
+export default function OwnerSales({ token, bills, sales, salesDate, onDateChange, loaded }) {
+  const [csvError, setCsvError] = useState("");
+  const [csvBusy, setCsvBusy] = useState(false);
   const grandTotal = Object.values(bills).reduce((a, b) => a + b, 0);
   if (!loaded) return <Loading />;
+  // The CSV needs the login header, so it is fetched and then handed to the browser as a file
+  const downloadCsv = async () => {
+    setCsvBusy(true);
+    try {
+      const res = await apiFetch(API + "/sales/daily.csv?date=" + salesDate, { headers: { Authorization: "Bearer " + token } });
+      if (!res.ok) { setCsvError("Could not prepare the CSV. Please try again."); return; }
+      const text = await res.text();
+      const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "sales-" + salesDate + ".csv";
+      link.click();
+      URL.revokeObjectURL(url);
+      setCsvError("");
+    } catch {
+      setCsvError("Cannot reach the server. Please check it is running and try again.");
+    } finally {
+      setCsvBusy(false);
+    }
+  };
   return (
     <div>
       <h2>Sales per table</h2>
@@ -18,7 +43,9 @@ export default function OwnerSales({ bills, sales, salesDate, onDateChange, load
       <h2>Sales per dish</h2>
       <div className="order">
         Date: <input type="date" value={salesDate} onChange={(e) => onDateChange(e.target.value)} />{" "}
-        <button onClick={() => onDateChange(todayIST())}>Today</button>
+        <button onClick={() => onDateChange(todayIST())}>Today</button>{" "}
+        <button disabled={csvBusy} onClick={downloadCsv}>{csvBusy ? "Preparing..." : "Download CSV"}</button>
+        {csvError && <p style={{ color: "red" }}>{csvError}</p>}
         {sales && sales.dishes && (
           <div style={{ marginTop: 8 }}>
             {sales.dishes.length === 0 && <p>No sales on this date</p>}
